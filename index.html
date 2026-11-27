@@ -14,28 +14,79 @@
   pre { margin: 0; line-height: 1.2; white-space: pre; overflow: hidden; }
   /* 0.6 = šírka znaku monospace voči výške písma, takže na šírku sa zmestí presne N stĺpcov */
   .grid40 { font-size: calc(100vw / 40 / 0.6); }
-  .grid64 { font-size: calc(100vw / 64 / 0.6); }
-  button, label { font: inherit; font-size: 16px; color: #fff; background: #000; border: 1px solid #fff; padding: 4px 8px; margin: 4px; display: inline-block; }
+  .grid83 { font-size: calc(100vw / 83 / 0.6); }
+  button, label, input { font: inherit; font-size: 16px; color: #fff; background: #000; border: 1px solid #fff; padding: 4px 8px; margin: 4px; display: inline-block; }
+  input { display: block; width: calc(100% - 26px); }
   input[type=file] { display: none; }
-  #ulovok[hidden] { display: none; }
-  #info { font-size: 12px; padding: 4px; }
+  [hidden] { display: none !important; }
+  .info { font-size: 12px; padding: 4px; }
 </style>
 </head>
 <body>
-<pre id="scena" class="grid40"></pre>
 
-<div id="ulovok" hidden>
-  <pre id="ryba" class="grid40"></pre>
-  <button id="nahraj">● nahrať</button>
-  <button id="prehraj">▶ prehrať</button>
-  <label>obrázok<input id="foto" type="file" accept="image/*"></label>
-  <div id="info"></div>
-  <pre id="fotka" class="grid64"></pre>
+<div id="nastavenie" hidden>
+  <pre class="grid40">
+ nastavenie
+
+ meno: malé písmená bez diakritiky
+ skupina: organizácia/repozitár
+ token: GitHub token na repozitár
+</pre>
+  <input id="meno" placeholder="meno" autocapitalize="off" autocorrect="off">
+  <input id="repo" placeholder="organizácia/repozitár" autocapitalize="off" autocorrect="off">
+  <input id="token" placeholder="token" type="password">
+  <button id="ulozit">uložiť</button>
+  <div id="navod" class="info"></div>
+</div>
+
+<div id="jazero" hidden>
+  <pre id="scena" class="grid40"></pre>
+  <button id="domBtn">domček</button>
+  <div id="ulovok" hidden>
+    <pre id="ryba" class="grid40"></pre>
+    <button id="nahraj">● nahrať</button>
+    <button id="prehraj">▶ prehrať</button>
+    <label>obrázok<input id="foto" type="file" accept="image/*"></label>
+    <button id="poslat">poslať</button>
+    <div id="komu"></div>
+    <div id="info" class="info"></div>
+    <pre id="fotka" class="grid83"></pre>
+  </div>
+</div>
+
+<div id="dom" hidden>
+  <pre class="grid40">
+      /\
+     /  \
+    /____\
+    | [] |
+    |____|
+</pre>
+  <div id="zoznam"></div>
+  <div id="otvorena" hidden>
+    <pre id="otvorenaRyba" class="grid40"></pre>
+    <button id="prehrajDom">▶ prehrať</button>
+    <button id="susiak">zavesiť na sušiak</button>
+    <button id="voda">hodiť do vody</button>
+    <pre id="otvorenaFotka" class="grid83"></pre>
+  </div>
+  <div id="domInfo" class="info"></div>
+  <button id="spat">← k jazeru</button>
+  <button id="zmenit">nastavenie</button>
 </div>
 
 <script>
 const STLPCE = 40;
-const riadok = s => s.padEnd(STLPCE).slice(0, STLPCE);   // každý riadok scény má presne 40 znakov
+const riadok = s => String(s).padEnd(STLPCE).slice(0, STLPCE);   // každý riadok scény má presne 40 znakov
+const $ = id => document.getElementById(id);
+const tlacidlo = (text, akcia) => Object.assign(document.createElement("button"), { textContent: text, onclick: akcia });
+const kB = blob => (blob.size / 1024).toFixed(1);
+
+// pamäť v telefóne (nastavenie a ktoré ryby sú na sušiaku)
+const nacitaj = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const uloz = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+// ---------- ryby ----------
 
 // hviezdy = vzácnosť, šanca v %, druhy: [meno, od cm, do cm]; väčšie ryby sú vzácnejšie
 const RYBY = [
@@ -54,6 +105,10 @@ function ulov(nahoda = Math.random) {
 }
 console.assert(RYBY.reduce((s, t) => s + t.sanca, 0) === 100, "šance musia dať spolu 100 %");
 console.assert(ulov(() => 0).hviezdy === 1 && ulov(() => 0.999).hviezdy === 5, "ulov() zle rozdeľuje vzácnosť");
+
+const rybaText = (r, od) => ["", r.ascii, `${r.meno} · ${r.cm} cm`, "*".repeat(r.hviezdy), od ? `od ${od}` : ""].map(riadok).join("\n");
+
+// ---------- jazero ----------
 
 function scena(stav) {   // stav: "pokoj" | "caka" | "zaber"
   const ciara = stav === "pokoj" ? "" : "                 |";
@@ -74,7 +129,6 @@ function scena(stav) {   // stav: "pokoj" | "caka" | "zaber"
   return s.join("\n");
 }
 
-const $ = id => document.getElementById(id);
 let stav = "pokoj";
 const kresli = text => $("scena").textContent = scena(stav) + "\n\n" + riadok(text);
 kresli("ťukni na jazero");
@@ -88,14 +142,19 @@ $("scena").onclick = () => {
   }, 1000 + Math.random() * 3000);
 };
 
+// aktuálny úlovok a čo na ňom visí
+let ryba, zvuk, zvukBytes, fotkaText;
+
 function ukaz(r) {
-  $("ryba").textContent = [riadok(""), riadok(r.ascii), riadok(`${r.meno} · ${r.cm} cm`), riadok("*".repeat(r.hviezdy))].join("\n");
-  $("fotka").textContent = ""; $("info").textContent = ""; zvuk = null;
+  ryba = r; zvuk = zvukBytes = fotkaText = null;
+  $("ryba").textContent = rybaText(r);
+  $("fotka").textContent = ""; $("info").textContent = ""; $("komu").replaceChildren();
   $("ulovok").hidden = false;
 }
 
-// hlasovka
-let nahravac, zvuk;
+// ---------- hlasovka ----------
+
+let nahravac;
 $("nahraj").onclick = async () => {
   if (nahravac?.state === "recording") return nahravac.stop();
   try {
@@ -110,6 +169,7 @@ $("nahraj").onclick = async () => {
       try {
         const wav = await telefon(povodna);
         zvuk = URL.createObjectURL(wav);
+        zvukBytes = new Uint8Array(await wav.arrayBuffer());
         $("info").textContent = `hlasovka ${kB(wav)} kB (z ${kB(povodna)} kB ${nahravac.mimeType}) · 8 kHz 8 bit`;
       } catch (e) {
         $("info").textContent = "úprava zvuku nejde: " + e.message;
@@ -123,7 +183,6 @@ $("nahraj").onclick = async () => {
   }
 };
 $("prehraj").onclick = () => zvuk && new Audio(zvuk).play();
-const kB = blob => (blob.size / 1024).toFixed(1);
 
 // lofi ako z telefónu: 8 kHz, mono, len pásmo 300 – 3400 Hz, 8 bit → asi 8 kB za sekundu
 async function telefon(blob) {
@@ -153,11 +212,24 @@ function wav8(x, hz) {
 }
 console.assert(wav8(new Float32Array(10), 8000).size === 54, "WAV má mať 44 bajtov hlavičky + 1 bajt na vzorku");
 
-// ASCII fotka: jas každého bodu → znak (biele písmo na čiernom, takže svetlé = hustý znak)
+// pitch podľa veľkosti ryby: malá ryba vyšší hlas, veľká nižší
+const vyska = cm => Math.min(1.6, Math.max(0.6, Math.sqrt(50 / cm)));
+function pitch(wav, cm) {   // prepíše vzorkovaciu frekvenciu v hlavičke WAV: viac vzoriek za sekundu = rýchlejšie a vyššie
+  const kopia = wav.slice();
+  const hz = Math.round(8000 * vyska(cm));
+  new DataView(kopia.buffer).setUint32(24, hz, true);
+  new DataView(kopia.buffer).setUint32(28, hz, true);
+  return kopia;
+}
+console.assert(vyska(15) > 1 && vyska(50) === 1 && vyska(250) < 1, "malá ryba má mať vyšší hlas ako veľká");
+
+// ---------- ASCII fotka ----------
+
+// jas každého bodu → znak (biele písmo na čiernom, takže svetlé = hustý znak)
 const ZNAKY = " .:-=+*#%@";
 $("foto").onchange = async () => {
   const img = await createImageBitmap($("foto").files[0]);
-  const s = 64, v = Math.round(img.height / img.width * s * 0.5);   // znak je 2× vyšší ako široký
+  const s = 83, v = Math.round(img.height / img.width * s * 0.5);   // znak je 2× vyšší ako široký
   const c = document.createElement("canvas");
   c.width = s; c.height = v;
   const g = c.getContext("2d");
@@ -171,9 +243,146 @@ $("foto").onchange = async () => {
     }
     text += "\n";
   }
+  fotkaText = text;
   $("fotka").textContent = text;
-  $("info").textContent = `ASCII fotka ${(new Blob([text]).size / 1024).toFixed(1)} kB`;
+  $("info").textContent = `ASCII fotka ${kB(new Blob([text]))} kB`;
 };
+
+// ---------- GitHub repozitár skupiny ----------
+
+let N = nacitaj("rybnik");   // { meno, repo, token }
+
+async function api(cesta, metoda = "GET", telo) {
+  const r = await fetch(`https://api.github.com/repos/${N.repo}/contents/${encodeURI(cesta)}`, {
+    method: metoda,
+    cache: "no-store",
+    headers: { Authorization: `Bearer ${N.token}`, Accept: "application/vnd.github+json" },
+    body: telo && JSON.stringify(telo),
+  });
+  if (r.status === 404 && metoda === "GET") return null;
+  if (!r.ok) throw new Error(`GitHub ${r.status}: ${(await r.json().catch(() => ({}))).message ?? ""}`);
+  return r.json();
+}
+
+// GitHub chce obsah súboru v base64; kúsky po 32 kB, aby String.fromCharCode nedostal priveľa argumentov
+const naB64 = bytes => { let s = ""; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(s); };
+const zB64 = b64 => Uint8Array.from(atob(b64.replace(/\s/g, "")), c => c.charCodeAt(0));
+const textNaB64 = s => naB64(new TextEncoder().encode(s));
+const textZB64 = b64 => new TextDecoder().decode(zB64(b64));
+console.assert(textZB64(textNaB64("šťuka ><>")) === "šťuka ><>", "base64 musí vrátiť ten istý text");
+
+// ---------- nastavenie ----------
+
+function ukazNastavenie() {
+  $("meno").value = N?.meno ?? ""; $("repo").value = N?.repo ?? ""; $("token").value = N?.token ?? "";
+  $("nastavenie").hidden = false; $("jazero").hidden = $("dom").hidden = true;
+}
+
+$("ulozit").onclick = async () => {
+  const meno = $("meno").value.trim().toLowerCase();
+  const repo = $("repo").value.trim();
+  if (!/^[a-z0-9_-]{1,20}$/.test(meno)) return $("navod").textContent = "meno: len malé písmená bez diakritiky, čísla, - a _";
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return $("navod").textContent = "skupina: v tvare organizácia/repozitár";
+  N = { meno, repo, token: $("token").value.trim() };
+  $("navod").textContent = "overujem…";
+  try {
+    if (!await api(`domy/${meno}/.keep`)) await api(`domy/${meno}/.keep`, "PUT", { message: `${meno} si postavil domček`, content: "" });
+    uloz("rybnik", N);
+    $("navod").textContent = "";
+    $("nastavenie").hidden = true; $("jazero").hidden = false;
+    skontroluj();
+  } catch (e) {
+    $("navod").textContent = e.message;
+  }
+};
+
+// ---------- posielanie ----------
+
+$("poslat").onclick = async () => {
+  try {
+    const domy = (await api("domy")) ?? [];
+    const kamarati = domy.filter(d => d.type === "dir" && d.name !== N.meno);
+    $("komu").replaceChildren(...kamarati.map(d => tlacidlo("→ " + d.name, () => posli(d.name))));
+    if (!kamarati.length) $("info").textContent = "zatiaľ tu nikto iný nemá domček";
+  } catch (e) {
+    $("info").textContent = e.message;
+  }
+};
+
+async function posli(komu) {
+  const sprava = { od: N.meno, cas: Date.now(), ryba, fotka: fotkaText, zvuk: zvukBytes && naB64(pitch(zvukBytes, ryba.cm)) };
+  $("info").textContent = "hádžem…";
+  try {
+    await api(`domy/${komu}/${sprava.cas}-${N.meno}.json`, "PUT", { message: `ryba pre ${komu}`, content: textNaB64(JSON.stringify(sprava)) });
+    $("info").textContent = `ryba letí pred domček: ${komu}`;
+    $("komu").replaceChildren();
+  } catch (e) {
+    $("info").textContent = e.message;
+  }
+}
+
+// ---------- domček ----------
+
+let videne = new Set(nacitaj("videne") ?? []);   // ryby na sušiaku (už otvorené)
+let mojeRyby = [];
+
+async function skontroluj() {
+  if (!N) return;
+  try {
+    mojeRyby = ((await api(`domy/${N.meno}`)) ?? []).filter(f => f.name.endsWith(".json"));
+    const nove = mojeRyby.filter(f => !videne.has(f.name)).length;
+    $("domBtn").textContent = nove ? `domček · ${nove} nové` : "domček";
+    if (!$("dom").hidden) kresliDom();
+  } catch (e) {
+    $("domBtn").textContent = "domček · bez spojenia";
+  }
+}
+setInterval(skontroluj, 60000);   // schránka: stačí raz za minútu, kým je appka otvorená
+
+function kresliDom() {
+  const popis = f => { const [cas, od] = f.name.replace(".json", "").split("-"); return `${od} · ${new Date(+cas).toLocaleDateString("sk")}`; };
+  const nadpis = text => Object.assign(document.createElement("pre"), { className: "grid40", textContent: riadok(text) });
+  const nove = mojeRyby.filter(f => !videne.has(f.name));
+  const susiak = mojeRyby.filter(f => videne.has(f.name));
+  $("zoznam").replaceChildren(
+    nadpis(nove.length ? "pred domom:" : "pred domom nič"),
+    ...nove.map(f => tlacidlo("><> " + popis(f), () => otvor(f))),
+    nadpis("|=========| sušiak"),
+    ...susiak.map(f => tlacidlo("><> " + popis(f), () => otvor(f))),
+  );
+}
+
+async function otvor(f) {
+  $("domInfo").textContent = "vyťahujem rybu…";
+  try {
+    const s = JSON.parse(textZB64((await api(f.path)).content));
+    $("otvorenaRyba").textContent = rybaText(s.ryba, s.od);
+    $("otvorenaFotka").textContent = s.fotka ?? "";   // obrázok jej vypadne z úst
+    $("prehrajDom").hidden = !s.zvuk;
+    $("prehrajDom").onclick = () => new Audio(URL.createObjectURL(new Blob([zB64(s.zvuk)], { type: "audio/wav" }))).play();
+    $("susiak").onclick = () => { videne.add(f.name); uloz("videne", [...videne]); $("otvorena").hidden = true; skontroluj(); };
+    $("voda").onclick = async () => {
+      try {
+        await api(f.path, "DELETE", { message: "ryba do vody", sha: f.sha });
+        videne.delete(f.name); uloz("videne", [...videne]);
+        $("otvorena").hidden = true; $("domInfo").textContent = "šplech";
+        skontroluj();
+      } catch (e) { $("domInfo").textContent = e.message; }
+    };
+    $("otvorena").hidden = false;
+    $("domInfo").textContent = "";
+  } catch (e) {
+    $("domInfo").textContent = e.message;
+  }
+}
+
+$("domBtn").onclick = () => { $("jazero").hidden = true; $("dom").hidden = false; $("otvorena").hidden = true; kresliDom(); skontroluj(); };
+$("spat").onclick = () => { $("dom").hidden = true; $("jazero").hidden = false; };
+$("zmenit").onclick = ukazNastavenie;
+
+// ---------- štart ----------
+
+if (N) { $("jazero").hidden = false; skontroluj(); } else ukazNastavenie();
 </script>
 </body>
 </html>
