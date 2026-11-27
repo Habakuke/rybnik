@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#000">
+<link rel="manifest" href="manifest.json">
+<title>Rybník</title>
+<style>
+  html, body { margin: 0; background: #000; color: #fff; }
+  body { font-family: ui-monospace, Menlo, Consolas, monospace; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  pre { margin: 0; line-height: 1.2; white-space: pre; overflow: hidden; }
+  /* 0.6 = šírka znaku monospace voči výške písma, takže na šírku sa zmestí presne N stĺpcov */
+  .grid40 { font-size: calc(100vw / 40 / 0.6); }
+  .grid64 { font-size: calc(100vw / 64 / 0.6); }
+  button, label { font: inherit; font-size: 16px; color: #fff; background: #000; border: 1px solid #fff; padding: 4px 8px; margin: 4px; display: inline-block; }
+  input[type=file] { display: none; }
+  #ulovok[hidden] { display: none; }
+  #info { font-size: 12px; padding: 4px; }
+</style>
+</head>
+<body>
+<pre id="scena" class="grid40"></pre>
+
+<div id="ulovok" hidden>
+  <pre id="ryba" class="grid40"></pre>
+  <button id="nahraj">● nahrať</button>
+  <button id="prehraj">▶ prehrať</button>
+  <label>obrázok<input id="foto" type="file" accept="image/*"></label>
+  <div id="info"></div>
+  <pre id="fotka" class="grid64"></pre>
+</div>
+
+<script>
+const STLPCE = 40;
+const riadok = s => s.padEnd(STLPCE).slice(0, STLPCE);   // každý riadok scény má presne 40 znakov
+
+// šanca v %, druhy: [meno, od cm, do cm]; väčšie ryby sú vzácnejšie
+const RYBY = [
+  { vzacnost: "bežná",        sanca: 60, ascii: "><>",               druhy: [["plotica", 15, 30], ["karas", 15, 35]] },
+  { vzacnost: "menej bežná",  sanca: 25, ascii: "><(((°>",           druhy: [["kapor", 30, 80], ["pstruh", 25, 60]] },
+  { vzacnost: "vzácna",       sanca: 10, ascii: "><((((((°>",        druhy: [["šťuka", 50, 120], ["zubáč", 40, 90]] },
+  { vzacnost: "veľmi vzácna", sanca: 4,  ascii: "><(((((((((°>",     druhy: [["sumec", 100, 250]] },
+  { vzacnost: "legendárna",   sanca: 1,  ascii: "*><((((((((((°>*",  druhy: [["zlatý sumec", 250, 300]] },
+];
+
+function ulov(nahoda = Math.random) {
+  let r = nahoda() * 100;
+  const t = RYBY.find(t => (r -= t.sanca) < 0) ?? RYBY[0];
+  const [meno, od, po] = t.druhy[Math.floor(nahoda() * t.druhy.length)];
+  return { meno, vzacnost: t.vzacnost, ascii: t.ascii, cm: Math.round(od + nahoda() * (po - od)) };
+}
+console.assert(RYBY.reduce((s, t) => s + t.sanca, 0) === 100, "šance musia dať spolu 100 %");
+console.assert(ulov(() => 0).vzacnost === "bežná" && ulov(() => 0.999).vzacnost === "legendárna", "ulov() zle rozdeľuje vzácnosť");
+
+function scena(stav) {   // stav: "pokoj" | "caka" | "zaber"
+  const ciara = stav === "pokoj" ? "" : "                 |";
+  const s = [
+    "",
+    "      .            *          .",
+    "",
+    "    o------------------.",
+    "   /|\\" + ciara,
+    "   / \\" + ciara,
+    "########~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+    "######## ~  ~~   ~  ~~   ~   ~~  ~   ~ ~",
+    "########~~   ~   ~~    ~  ~~   ~  ~~  ~ ",
+    "########   ~  ~~    ~  ~~   ~    ~~  ~ ~",
+    "######## ~   ~   ~~   ~   ~~   ~   ~~  ~",
+  ].map(riadok);
+  if (stav !== "pokoj") s[6] = s[6].slice(0, 23) + (stav === "zaber" ? "!" : "o") + s[6].slice(24);   // plavák v stĺpci 23 pod špičkou prúta
+  return s.join("\n");
+}
+
+const $ = id => document.getElementById(id);
+let stav = "pokoj";
+const kresli = text => $("scena").textContent = scena(stav) + "\n\n" + riadok(text);
+kresli("ťukni na jazero");
+
+$("scena").onclick = () => {
+  if (stav !== "pokoj") return;
+  stav = "caka"; kresli("čakáš…");
+  setTimeout(() => {
+    stav = "zaber"; kresli("záber!");
+    setTimeout(() => { stav = "pokoj"; ukaz(ulov()); kresli("ťukni na jazero"); }, 800);
+  }, 1000 + Math.random() * 3000);
+};
+
+function ukaz(r) {
+  $("ryba").textContent = [riadok(""), riadok(r.ascii), riadok(`${r.meno} · ${r.cm} cm`), riadok(r.vzacnost)].join("\n");
+  $("fotka").textContent = ""; $("info").textContent = ""; zvuk = null;
+  $("ulovok").hidden = false;
+}
+
+// hlasovka
+let nahravac, zvuk;
+$("nahraj").onclick = async () => {
+  if (nahravac?.state === "recording") return nahravac.stop();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const kusy = [];
+    nahravac = new MediaRecorder(stream, { audioBitsPerSecond: 16000 });   // lofi; Safari to môže ignorovať, veľkosť ukáže info
+    nahravac.ondataavailable = e => kusy.push(e.data);
+    nahravac.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(kusy, { type: nahravac.mimeType });
+      zvuk = URL.createObjectURL(blob);
+      $("info").textContent = `hlasovka ${(blob.size / 1024).toFixed(1)} kB · ${nahravac.mimeType}`;
+      $("nahraj").textContent = "● nahrať";
+    };
+    nahravac.start();
+    $("nahraj").textContent = "■ stop";
+    setTimeout(() => nahravac.state === "recording" && nahravac.stop(), 15000);   // najviac 15 s
+  } catch (e) {
+    $("info").textContent = "mikrofón nejde: " + e.message;
+  }
+};
+$("prehraj").onclick = () => zvuk && new Audio(zvuk).play();
+
+// ASCII fotka: jas každého bodu → znak (biele písmo na čiernom, takže svetlé = hustý znak)
+const ZNAKY = " .:-=+*#%@";
+$("foto").onchange = async () => {
+  const img = await createImageBitmap($("foto").files[0]);
+  const s = 64, v = Math.round(img.height / img.width * s * 0.5);   // znak je 2× vyšší ako široký
+  const c = document.createElement("canvas");
+  c.width = s; c.height = v;
+  const g = c.getContext("2d");
+  g.drawImage(img, 0, 0, s, v);
+  const d = g.getImageData(0, 0, s, v).data;
+  let text = "";
+  for (let y = 0; y < v; y++) {
+    for (let x = 0; x < s; x++) {
+      const i = (y * s + x) * 4;
+      text += ZNAKY[Math.floor((d[i] + d[i + 1] + d[i + 2]) / 3 / 256 * ZNAKY.length)];
+    }
+    text += "\n";
+  }
+  $("fotka").textContent = text;
+  $("info").textContent = `ASCII fotka ${(new Blob([text]).size / 1024).toFixed(1)} kB`;
+};
+</script>
+</body>
+</html>
