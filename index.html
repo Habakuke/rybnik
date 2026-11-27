@@ -37,23 +37,23 @@
 const STLPCE = 40;
 const riadok = s => s.padEnd(STLPCE).slice(0, STLPCE);   // každý riadok scény má presne 40 znakov
 
-// šanca v %, druhy: [meno, od cm, do cm]; väčšie ryby sú vzácnejšie
+// hviezdy = vzácnosť, šanca v %, druhy: [meno, od cm, do cm]; väčšie ryby sú vzácnejšie
 const RYBY = [
-  { vzacnost: "bežná",        sanca: 60, ascii: "><>",               druhy: [["plotica", 15, 30], ["karas", 15, 35]] },
-  { vzacnost: "menej bežná",  sanca: 25, ascii: "><(((°>",           druhy: [["kapor", 30, 80], ["pstruh", 25, 60]] },
-  { vzacnost: "vzácna",       sanca: 10, ascii: "><((((((°>",        druhy: [["šťuka", 50, 120], ["zubáč", 40, 90]] },
-  { vzacnost: "veľmi vzácna", sanca: 4,  ascii: "><(((((((((°>",     druhy: [["sumec", 100, 250]] },
-  { vzacnost: "legendárna",   sanca: 1,  ascii: "*><((((((((((°>*",  druhy: [["zlatý sumec", 250, 300]] },
+  { hviezdy: 1, sanca: 60, ascii: "><>",               druhy: [["plotica", 15, 30], ["karas", 15, 35]] },
+  { hviezdy: 2, sanca: 25, ascii: "><(((°>",           druhy: [["kapor", 30, 80], ["pstruh", 25, 60]] },
+  { hviezdy: 3, sanca: 10, ascii: "><((((((°>",        druhy: [["šťuka", 50, 120], ["zubáč", 40, 90]] },
+  { hviezdy: 4, sanca: 4,  ascii: "><(((((((((°>",     druhy: [["sumec", 100, 250]] },
+  { hviezdy: 5, sanca: 1,  ascii: "*><((((((((((°>*",  druhy: [["zlatý sumec", 250, 300]] },
 ];
 
 function ulov(nahoda = Math.random) {
   let r = nahoda() * 100;
   const t = RYBY.find(t => (r -= t.sanca) < 0) ?? RYBY[0];
   const [meno, od, po] = t.druhy[Math.floor(nahoda() * t.druhy.length)];
-  return { meno, vzacnost: t.vzacnost, ascii: t.ascii, cm: Math.round(od + nahoda() * (po - od)) };
+  return { meno, hviezdy: t.hviezdy, ascii: t.ascii, cm: Math.round(od + nahoda() * (po - od)) };
 }
 console.assert(RYBY.reduce((s, t) => s + t.sanca, 0) === 100, "šance musia dať spolu 100 %");
-console.assert(ulov(() => 0).vzacnost === "bežná" && ulov(() => 0.999).vzacnost === "legendárna", "ulov() zle rozdeľuje vzácnosť");
+console.assert(ulov(() => 0).hviezdy === 1 && ulov(() => 0.999).hviezdy === 5, "ulov() zle rozdeľuje vzácnosť");
 
 function scena(stav) {   // stav: "pokoj" | "caka" | "zaber"
   const ciara = stav === "pokoj" ? "" : "                 |";
@@ -89,7 +89,7 @@ $("scena").onclick = () => {
 };
 
 function ukaz(r) {
-  $("ryba").textContent = [riadok(""), riadok(r.ascii), riadok(`${r.meno} · ${r.cm} cm`), riadok(r.vzacnost)].join("\n");
+  $("ryba").textContent = [riadok(""), riadok(r.ascii), riadok(`${r.meno} · ${r.cm} cm`), riadok("*".repeat(r.hviezdy))].join("\n");
   $("fotka").textContent = ""; $("info").textContent = ""; zvuk = null;
   $("ulovok").hidden = false;
 }
@@ -101,14 +101,19 @@ $("nahraj").onclick = async () => {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const kusy = [];
-    nahravac = new MediaRecorder(stream, { audioBitsPerSecond: 16000 });   // lofi; Safari to môže ignorovať, veľkosť ukáže info
+    nahravac = new MediaRecorder(stream);
     nahravac.ondataavailable = e => kusy.push(e.data);
-    nahravac.onstop = () => {
+    nahravac.onstop = async () => {
       stream.getTracks().forEach(t => t.stop());
-      const blob = new Blob(kusy, { type: nahravac.mimeType });
-      zvuk = URL.createObjectURL(blob);
-      $("info").textContent = `hlasovka ${(blob.size / 1024).toFixed(1)} kB · ${nahravac.mimeType}`;
       $("nahraj").textContent = "● nahrať";
+      const povodna = new Blob(kusy, { type: nahravac.mimeType });
+      try {
+        const wav = await telefon(povodna);
+        zvuk = URL.createObjectURL(wav);
+        $("info").textContent = `hlasovka ${kB(wav)} kB (z ${kB(povodna)} kB ${nahravac.mimeType}) · 8 kHz 8 bit`;
+      } catch (e) {
+        $("info").textContent = "úprava zvuku nejde: " + e.message;
+      }
     };
     nahravac.start();
     $("nahraj").textContent = "■ stop";
@@ -118,6 +123,35 @@ $("nahraj").onclick = async () => {
   }
 };
 $("prehraj").onclick = () => zvuk && new Audio(zvuk).play();
+const kB = blob => (blob.size / 1024).toFixed(1);
+
+// lofi ako z telefónu: 8 kHz, mono, len pásmo 300 – 3400 Hz, 8 bit → asi 8 kB za sekundu
+async function telefon(blob) {
+  const ac = new AudioContext();
+  const zdroj = await ac.decodeAudioData(await blob.arrayBuffer());
+  ac.close();
+  const off = new OfflineAudioContext(1, Math.ceil(zdroj.duration * 8000), 8000);
+  const src = off.createBufferSource();
+  src.buffer = zdroj;
+  src.connect(new BiquadFilterNode(off, { type: "highpass", frequency: 300 }))
+     .connect(new BiquadFilterNode(off, { type: "lowpass", frequency: 3400 }))
+     .connect(off.destination);
+  src.start();
+  return wav8((await off.startRendering()).getChannelData(0), 8000);
+}
+
+// 8-bitový WAV: hlavička 44 bajtov + 1 bajt na vzorku
+function wav8(x, hz) {
+  const b = new DataView(new ArrayBuffer(44 + x.length));
+  const text = (o, s) => [...s].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
+  text(0, "RIFF"); b.setUint32(4, 36 + x.length, true); text(8, "WAVEfmt ");
+  b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);   // PCM, mono
+  b.setUint32(24, hz, true); b.setUint32(28, hz, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true);
+  text(36, "data"); b.setUint32(40, x.length, true);
+  x.forEach((v, i) => b.setUint8(44 + i, Math.max(0, Math.min(255, Math.round(v * 127 + 128)))));
+  return new Blob([b], { type: "audio/wav" });
+}
+console.assert(wav8(new Float32Array(10), 8000).size === 54, "WAV má mať 44 bajtov hlavičky + 1 bajt na vzorku");
 
 // ASCII fotka: jas každého bodu → znak (biele písmo na čiernom, takže svetlé = hustý znak)
 const ZNAKY = " .:-=+*#%@";
