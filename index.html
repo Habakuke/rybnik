@@ -16,23 +16,23 @@
   .grid40 { font-size: calc(100vw / 40 / 0.6); }
   .grid64 { font-size: calc(100vw / 64 / 0.6); }
   .grid83 { font-size: calc(100vw / 83 / 0.6); }
-  button, label, input, textarea { font: inherit; font-size: 16px; color: #fff; background: #000; border: 1px solid #fff; padding: 4px 8px; margin: 4px; display: inline-block; }
-  input, textarea { display: block; width: calc(100% - 26px); }
+  /* tlačidlá sú len ASCII text v ráme z +-|, v tom istom gride ako scéna */
+  button, label { font: inherit; font-size: calc(100vw / 40 / 0.6); line-height: 1.2; color: #fff; background: none; border: none; padding: 0; margin: 0; white-space: pre; text-align: left; }
+  input, textarea { font: inherit; font-size: 16px; color: #fff; background: #000; border: 1px solid #fff; padding: 4px 8px; margin: 4px; display: block; width: calc(100% - 26px); }
   input[type=file] { display: none; }
   [hidden] { display: none !important; }
   .info { font-size: 12px; padding: 4px; text-align: center; }
   button:disabled, label:has(input:disabled) { opacity: 0.4; }
   /* obrazovka na celú výšku: obsah jemne nad stredom, scéna a tlačidlá nad spodkom */
-  .obrazovka { display: flex; flex-direction: column; min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding-bottom: 6vh; box-sizing: border-box; }
-  .hore { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 64px 0 8vh; }
+  .obrazovka { display: flex; flex-direction: column; min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding-bottom: calc(6vh + 40vw); box-sizing: border-box; }   /* 40vw = 8 riadkov gridu (riadok = 100vw / 40 / 0.6 × 1.2 = 5vw) */
+  .hore { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: calc(40px + 20vw) 0 8vh; }
   .zoznam { display: flex; flex-direction: column; align-items: center; }
   /* tlačidlá v rohoch: vpravo vždy cesta (domček / k jazeru), vľavo druhá vec */
-  .vpravo, .vlavo { position: fixed; top: calc(env(safe-area-inset-top) + 40px); }
-  .vpravo { right: 4px; }
-  .vlavo { left: 4px; }
+  .vpravo, .vlavo { position: fixed; top: calc(env(safe-area-inset-top) + 40px + 5vw); }   /* 5vw = jeden riadok gridu */
+  .vpravo { right: 0; }
+  .vlavo { left: 0; }
   /* riadok tlačidiel pod scénou: rovnako široké, vždy na jednom riadku */
   .ovladanie { display: flex; }
-  .ovladanie > * { flex: 1; text-align: center; font-size: 14px; margin: 2px; padding: 8px 0; }
 </style>
 </head>
 <body>
@@ -48,13 +48,13 @@
   <input id="meno" placeholder="meno" autocapitalize="off" autocorrect="off">
   <input id="repo" placeholder="vlastník/repozitár" autocapitalize="off" autocorrect="off">
   <input id="token" placeholder="token" type="password">
-  <button id="ulozit">uložiť</button>
+  <button id="ulozit" data-w="12">uložiť</button>
   <div id="navod" class="info"></div>
 </div>
 
 <div id="jazero" class="obrazovka" hidden>
-  <button id="nastenkaBtn" class="vlavo">nástenka</button>
-  <button id="domBtn" class="vpravo">domček</button>
+  <button id="nastenkaBtn" class="vlavo" data-w="12">nástenka</button>
+  <button id="domBtn" class="vpravo" data-w="13">domček</button>
   <div class="hore">
     <pre id="ryba" class="grid40"></pre>
     <pre id="fotka" class="grid83"></pre>
@@ -63,24 +63,24 @@
   </div>
   <pre id="scena" class="grid40"></pre>
   <div class="ovladanie">
-    <button id="nahraj" disabled>● nahrať</button>
-    <button id="prehraj" disabled>▶ prehrať</button>
-    <label>obrázok<input id="foto" type="file" accept="image/*" disabled></label>
-    <button id="poslat" disabled>poslať</button>
+    <button id="nahraj" data-w="10" disabled>nahrať</button>
+    <button id="prehraj" data-w="10" disabled>prehrať</button>
+    <label><span data-w="10">obrázok</span><input id="foto" type="file" accept="image/*" disabled></label>
+    <button id="poslat" data-w="10" disabled>poslať</button>
   </div>
 </div>
 
 <div id="dom" class="obrazovka" hidden>
-  <button id="zmenit" class="vlavo">nastavenie</button>
-  <button class="vpravo k-jazeru">← k jazeru</button>
+  <button id="zmenit" class="vlavo" data-w="14">nastavenie</button>
+  <button class="vpravo k-jazeru" data-w="13">< k jazeru</button>
   <div class="hore">
     <div id="otvorena" hidden>
       <pre id="otvorenaRyba" class="grid40"></pre>
       <pre id="otvorenaFotka" class="grid83"></pre>
       <div class="ovladanie">
-        <button id="prehrajDom">▶ prehrať</button>
-        <button id="susiak">na sušiak</button>
-        <button id="voda">do vody</button>
+        <button id="prehrajDom" data-w="13">prehrať</button>
+        <button id="susiak" data-w="13">na sušiak</button>
+        <button id="voda" data-w="14">do vody</button>
       </div>
     </div>
     <div id="zoznam" class="zoznam"></div>
@@ -96,8 +96,8 @@
 </div>
 
 <div id="nastenka" class="obrazovka" hidden>
-  <button class="vlavo otocit">↻ chat</button>
-  <button class="vpravo k-jazeru">← k jazeru</button>
+  <button class="vlavo otocit" data-w="10">chat</button>
+  <button class="vpravo k-jazeru" data-w="13">< k jazeru</button>
   <div class="hore">
     <pre id="prispevky" class="grid64"></pre>
     <div id="nastenkaInfo" class="info"></div>
@@ -105,21 +105,21 @@
   <textarea id="nastenkaText" rows="3" placeholder="na nástenku…"></textarea>
   <pre id="nastenkaFotka" class="grid83"></pre>
   <div class="ovladanie">
-    <label>obrázok<input id="nastenkaFoto" type="file" accept="image/*"></label>
-    <button id="pripnut">pripnúť</button>
+    <label><span data-w="20">obrázok</span><input id="nastenkaFoto" type="file" accept="image/*"></label>
+    <button id="pripnut" data-w="20">pripnúť</button>
   </div>
 </div>
 
 <div id="chat" class="obrazovka" hidden>
-  <button class="vlavo otocit">↻ nástenka</button>
-  <button class="vpravo k-jazeru">← k jazeru</button>
+  <button class="vlavo otocit" data-w="14">nástenka</button>
+  <button class="vpravo k-jazeru" data-w="13">< k jazeru</button>
   <div class="hore">
     <pre id="spravy" class="grid64"></pre>
     <div id="chatInfo" class="info"></div>
   </div>
   <input id="chatText" placeholder="správa…">
   <div class="ovladanie">
-    <button id="chatPoslat">poslať</button>
+    <button id="chatPoslat" data-w="40">poslať</button>
   </div>
 </div>
 
@@ -129,7 +129,15 @@ const riadok = s => String(s).padEnd(STLPCE).slice(0, STLPCE);   // každý riad
 const stred = s => " ".repeat(Math.max(0, Math.floor((STLPCE - String(s).length) / 2))) + s;   // zarovnanie na stred v gride
 const zalom = (text, n) => String(text).split("\n").flatMap(r => r.match(new RegExp(`.{1,${n}}`, "g")) ?? [""]);   // dlhý text do riadkov po n znakov
 const $ = id => document.getElementById(id);
-const tlacidlo = (text, akcia) => Object.assign(document.createElement("button"), { textContent: text, onclick: akcia });
+// ASCII rám okolo textu: šírka w znakov vrátane okrajov
+const ram = (text, w = String(text).length + 4) => {
+  const vnutri = w - 2, s = String(text).slice(0, vnutri), l = Math.floor((vnutri - s.length) / 2);
+  return `+${"-".repeat(vnutri)}+\n|${" ".repeat(l)}${s}${" ".repeat(vnutri - l - s.length)}|\n+${"-".repeat(vnutri)}+`;
+};
+console.assert(ram("ok", 6) === "+----+\n| ok |\n+----+", "rám má byť presne w znakov široký");
+const napis = (el, text) => el.textContent = ram(text, +el.dataset.w || undefined);   // zmena textu tlačidla, rám ostane
+document.querySelectorAll("[data-w]").forEach(el => napis(el, el.textContent));
+const tlacidlo = (text, akcia) => Object.assign(document.createElement("button"), { textContent: ram(String(text).slice(0, 36)), onclick: akcia });
 const kB = blob => (blob.size / 1024).toFixed(1);
 const datum = cas => new Date(+cas).toLocaleString("sk", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -219,7 +227,7 @@ $("nahraj").onclick = async () => {
     nahravac.ondataavailable = e => kusy.push(e.data);
     nahravac.onstop = async () => {
       stream.getTracks().forEach(t => t.stop());
-      $("nahraj").textContent = "● nahrať";
+      napis($("nahraj"), "nahrať");
       const povodna = new Blob(kusy, { type: nahravac.mimeType });
       try {
         const wav = await telefon(povodna);
@@ -231,7 +239,7 @@ $("nahraj").onclick = async () => {
       }
     };
     nahravac.start();
-    $("nahraj").textContent = "■ stop";
+    napis($("nahraj"), "stop");
     setTimeout(() => nahravac.state === "recording" && nahravac.stop(), 15000);   // najviac 15 s
   } catch (e) {
     $("info").textContent = "mikrofón nejde: " + e.message;
@@ -378,7 +386,7 @@ $("poslat").onclick = async () => {
   try {
     const domy = (await api("domy")) ?? [];
     const kamarati = domy.filter(d => d.type === "dir" && d.name !== N.meno);
-    $("komu").replaceChildren(...kamarati.map(d => tlacidlo("→ " + d.name, () => posli(d.name))));
+    $("komu").replaceChildren(...kamarati.map(d => tlacidlo("> " + d.name, () => posli(d.name))));
     if (!kamarati.length) $("info").textContent = "zatiaľ tu nikto iný nemá domček";
   } catch (e) {
     $("info").textContent = e.message;
@@ -407,10 +415,10 @@ async function skontroluj() {
   try {
     mojeRyby = ((await api(`domy/${N.meno}`)) ?? []).filter(f => f.name.endsWith(".json"));
     const nove = mojeRyby.filter(f => !videne.has(f.name)).length;
-    $("domBtn").textContent = nove ? `domček · ${nove}` : "domček";
+    napis($("domBtn"), nove ? `domček ${nove}` : "domček");
     if (!$("dom").hidden) kresliDom();
   } catch (e) {
-    $("domBtn").textContent = "domček · bez spojenia";
+    napis($("domBtn"), "domček ?");
   }
 }
 setInterval(skontroluj, 60000);   // schránka: stačí raz za minútu, kým je appka otvorená
