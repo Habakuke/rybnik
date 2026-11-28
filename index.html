@@ -20,6 +20,14 @@
   input[type=file] { display: none; }
   [hidden] { display: none !important; }
   .info { font-size: 12px; padding: 4px; }
+  /* obrazovka na celú výšku: obsah hore, scéna a tlačidlá pri spodku */
+  .obrazovka { display: flex; flex-direction: column; min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .hore { flex: 1; padding-top: 44px; }
+  .roh { position: fixed; top: calc(env(safe-area-inset-top) + 4px); right: 4px; }
+  button:disabled, label:has(input:disabled) { opacity: 0.4; }
+  /* riadok tlačidiel pod scénou: rovnako široké, vždy na jednom riadku */
+  .ovladanie { display: flex; }
+  .ovladanie > * { flex: 1; text-align: center; font-size: 14px; margin: 2px; padding: 8px 0; }
 </style>
 </head>
 <body>
@@ -39,22 +47,35 @@
   <div id="navod" class="info"></div>
 </div>
 
-<div id="jazero" hidden>
-  <pre id="scena" class="grid40"></pre>
-  <button id="domBtn">domček</button>
-  <div id="ulovok" hidden>
+<div id="jazero" class="obrazovka" hidden>
+  <button id="domBtn" class="roh">domček</button>
+  <div class="hore">
     <pre id="ryba" class="grid40"></pre>
-    <button id="nahraj">● nahrať</button>
-    <button id="prehraj">▶ prehrať</button>
-    <label>obrázok<input id="foto" type="file" accept="image/*"></label>
-    <button id="poslat">poslať</button>
+    <pre id="fotka" class="grid83"></pre>
     <div id="komu"></div>
     <div id="info" class="info"></div>
-    <pre id="fotka" class="grid83"></pre>
+  </div>
+  <pre id="scena" class="grid40"></pre>
+  <div class="ovladanie">
+    <button id="nahraj" disabled>● nahrať</button>
+    <button id="prehraj" disabled>▶ prehrať</button>
+    <label>obrázok<input id="foto" type="file" accept="image/*" disabled></label>
+    <button id="poslat" disabled>poslať</button>
   </div>
 </div>
 
-<div id="dom" hidden>
+<div id="dom" class="obrazovka" hidden>
+  <div class="hore">
+    <div id="otvorena" hidden>
+      <pre id="otvorenaRyba" class="grid40"></pre>
+      <pre id="otvorenaFotka" class="grid83"></pre>
+      <button id="prehrajDom">▶ prehrať</button>
+      <button id="susiak">zavesiť na sušiak</button>
+      <button id="voda">hodiť do vody</button>
+    </div>
+    <div id="zoznam"></div>
+    <div id="domInfo" class="info"></div>
+  </div>
   <pre class="grid40">
       /\
      /  \
@@ -62,17 +83,10 @@
     | [] |
     |____|
 </pre>
-  <div id="zoznam"></div>
-  <div id="otvorena" hidden>
-    <pre id="otvorenaRyba" class="grid40"></pre>
-    <button id="prehrajDom">▶ prehrať</button>
-    <button id="susiak">zavesiť na sušiak</button>
-    <button id="voda">hodiť do vody</button>
-    <pre id="otvorenaFotka" class="grid83"></pre>
+  <div class="ovladanie">
+    <button id="spat">← k jazeru</button>
+    <button id="zmenit">nastavenie</button>
   </div>
-  <div id="domInfo" class="info"></div>
-  <button id="spat">← k jazeru</button>
-  <button id="zmenit">nastavenie</button>
 </div>
 
 <script>
@@ -149,7 +163,7 @@ function ukaz(r) {
   ryba = r; zvuk = zvukBytes = fotkaText = null;
   $("ryba").textContent = rybaText(r);
   $("fotka").textContent = ""; $("info").textContent = ""; $("komu").replaceChildren();
-  $("ulovok").hidden = false;
+  ["nahraj", "prehraj", "foto", "poslat"].forEach(id => $(id).disabled = false);   // tlačidlá sú stále pod scénou, fungujú až s rybou
 }
 
 // ---------- hlasovka ----------
