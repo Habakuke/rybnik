@@ -172,23 +172,33 @@ function swipe(el, smer, akcia) {   // smer: -1 = doľava, 1 = doprava
 
 // ---------- ryby ----------
 
-// hviezdy = vzácnosť, šanca v %, druhy: [meno, od cm, do cm]; väčšie ryby sú vzácnejšie
+// vzácnosť (hviezdy) a veľkosť sú dve rôzne veci: aj malá ryba môže byť vzácna
+// druh: [meno, od cm, do cm, chvost, telo, hlava, dĺžka tela]
 const RYBY = [
-  { hviezdy: 1, sanca: 60, ascii: "><>",               druhy: [["plotica", 15, 30], ["karas", 15, 35]] },
-  { hviezdy: 2, sanca: 25, ascii: "><(((°>",           druhy: [["kapor", 30, 80], ["pstruh", 25, 60]] },
-  { hviezdy: 3, sanca: 10, ascii: "><((((((°>",        druhy: [["šťuka", 50, 120], ["zubáč", 40, 90]] },
-  { hviezdy: 4, sanca: 4,  ascii: "><(((((((((°>",     druhy: [["sumec", 100, 250]] },
-  { hviezdy: 5, sanca: 1,  ascii: "*><((((((((((°>*",  druhy: [["zlatý sumec", 250, 300]] },
+  { hviezdy: 1, sanca: 60, druhy: [["plotica", 15, 30, "><", "(", ">", 0], ["karas", 15, 35, "><", "(", "°>", 1]] },
+  { hviezdy: 2, sanca: 25, druhy: [["kapor", 30, 80, "><", "(", "°>", 3], ["pstruh", 25, 60, "><", ":", "°>", 3], ["ostriež", 15, 40, "><", "{", "°>", 1]] },
+  { hviezdy: 3, sanca: 10, druhy: [["šťuka", 50, 120, "><", "=", "°>", 6], ["zubáč", 40, 90, "><", "#", "°>", 4], ["piskor", 10, 25, "~<", "=", "°>", 2]] },
+  { hviezdy: 4, sanca: 4,  druhy: [["sumec", 100, 250, "><", "(", "°=<", 9], ["jeseter", 80, 200, "><", "/", "°>", 8], ["úhor", 40, 100, "~~", "~", "°>", 6]] },
+  { hviezdy: 5, sanca: 1,  druhy: [["zlatá rybka", 5, 15, "*><", "(", "°>*", 1], ["zlatý sumec", 250, 300, "*><", "(", "°=<*", 10]] },
 ];
+
+// ryba dlhšia ako stred svojho rozsahu má viditeľne dlhšie telo (najviac o 3 znaky)
+function asciiRyby([, od, po, chvost, telo, hlava, k], cm) {
+  const stredCm = (od + po) / 2;
+  const navyse = cm > stredCm ? Math.round((cm - stredCm) / (po - stredCm) * 3) : 0;
+  return chvost + telo.repeat(k + navyse) + hlava;
+}
 
 function ulov(nahoda = Math.random) {
   let r = nahoda() * 100;
   const t = RYBY.find(t => (r -= t.sanca) < 0) ?? RYBY[0];
-  const [meno, od, po] = t.druhy[Math.floor(nahoda() * t.druhy.length)];
-  return { meno, hviezdy: t.hviezdy, ascii: t.ascii, cm: Math.round(od + nahoda() * (po - od)) };
+  const druh = t.druhy[Math.floor(nahoda() * t.druhy.length)];
+  const cm = Math.round(druh[1] + nahoda() * (druh[2] - druh[1]));
+  return { meno: druh[0], hviezdy: t.hviezdy, ascii: asciiRyby(druh, cm), cm };
 }
 console.assert(RYBY.reduce((s, t) => s + t.sanca, 0) === 100, "šance musia dať spolu 100 %");
 console.assert(ulov(() => 0).hviezdy === 1 && ulov(() => 0.999).hviezdy === 5, "ulov() zle rozdeľuje vzácnosť");
+console.assert(asciiRyby(RYBY[1].druhy[0], 80).length === asciiRyby(RYBY[1].druhy[0], 30).length + 3, "najdlhší kapor má mať o 3 znaky dlhšie telo");
 
 const rybaText = (r, od) => [r.ascii, "", `${r.meno} ${"*".repeat(r.hviezdy)}`, `${r.cm} cm`, od ? `od ${od}` : ""].map(s => riadok(stred(s))).join("\n");
 
