@@ -241,6 +241,7 @@ console.assert(vyska(15) > 1 && vyska(50) === 1 && vyska(250) < 1, "malá ryba m
 
 // jas každého bodu → znak (biele písmo na čiernom, takže svetlé = hustý znak)
 const ZNAKY = " .:-=+*#%@";
+const KONTRAST = 1.5;   // 1 = bez zmeny, viac = tvrdší obraz
 $("foto").onchange = async () => {
   const img = await createImageBitmap($("foto").files[0]);
   const s = 83, v = Math.round(img.height / img.width * s * 0.5);   // znak je 2× vyšší ako široký
@@ -249,11 +250,15 @@ $("foto").onchange = async () => {
   const g = c.getContext("2d");
   g.drawImage(img, 0, 0, s, v);
   const d = g.getImageData(0, 0, s, v).data;
+  const jas = [];
+  for (let i = 0; i < d.length; i += 4) jas.push((d[i] + d[i + 1] + d[i + 2]) / 3);
+  const min = Math.min(...jas), rozsah = Math.max(...jas) - min || 1;
   let text = "";
   for (let y = 0; y < v; y++) {
     for (let x = 0; x < s; x++) {
-      const i = (y * s + x) * 4;
-      text += ZNAKY[Math.floor((d[i] + d[i + 1] + d[i + 2]) / 3 / 256 * ZNAKY.length)];
+      const j = (jas[y * s + x] - min) / rozsah;                       // roztiahnutie: najtmavší bod 0, najsvetlejší 1
+      const k = Math.min(1, Math.max(0, (j - 0.5) * KONTRAST + 0.5));   // ešte viac kontrastu okolo stredu
+      text += ZNAKY[Math.min(ZNAKY.length - 1, Math.floor(k * ZNAKY.length))];
     }
     text += "\n";
   }
