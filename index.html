@@ -22,10 +22,9 @@
   input[type=file] { display: none; }
   [hidden] { display: none !important; }
   .info { font-size: 12px; padding: 4px; text-align: center; }
-  button:disabled { opacity: 0.4; }
   /* obrazovka na celú výšku: obsah jemne nad stredom, scéna 6 riadkov gridu nad spodkom (riadok = 100vw / 40 / 0.6 × 1.2 = 5vw) */
   /* pevná výška: scéna je vždy na tom istom mieste, aj keď je hore veľa obsahu (ten sa posúva vnútri .hore) */
-  .obrazovka { display: flex; flex-direction: column; height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding-bottom: calc(6vh + 30vw); box-sizing: border-box; }
+  .obrazovka { position: fixed; top: env(safe-area-inset-top); left: 0; width: 100%; display: flex; flex-direction: column; height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding-bottom: calc(6vh + 30vw); box-sizing: border-box; }
   .hore { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; padding: calc(40px + 30vw) 0 0; }
   .hore > * { flex-shrink: 0; }   /* obsah sa nezmršťuje (inak by orezalo rybu), radšej sa posúva */
   .hore > :first-child { margin-top: auto; }   /* obsah jemne nad stredom; keď sa nezmestí, dá sa posúvať */
@@ -48,7 +47,10 @@
   @keyframes zhora { from { transform: translateY(-100%); } }
   .zdola { animation: zdola 0.35s ease-out; }
   .zhora { animation: zhora 0.35s ease-out; }
+  /* posun medzi jazerom a domčekom: kým sa obraz hýbe, texty a tlačidlá sú vypnuté, ostane len scéna */
+  .presun .hore, .presun button, .presun .tlacidla { visibility: hidden; }
   #gulicka { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 20vw); z-index: 5; }
+  #gulicka.navrchu { top: calc(env(safe-area-inset-top) + 40px + 35vw); bottom: auto; }   /* ťah dole: gulička hore, pod prstom */
   #celaFotka { position: fixed; inset: 0; background: #000; display: flex; align-items: center; z-index: 4; }
 </style>
 </head>
@@ -81,7 +83,7 @@
   <div class="tlacidla">
     <div id="tlacidlaRyba" class="ovladanie" hidden>
       <button id="nahraj" data-w="13">nahrať</button>
-      <button id="prehraj" data-w="13" disabled>prehrať</button>
+      <button id="prehraj" data-w="13" hidden>prehrať</button>
       <label><span data-w="14">obrázok</span><input id="foto" type="file" accept="image/*"></label>
     </div>
     <div id="tlacidlaPoslat" class="ovladanie" hidden>
@@ -117,7 +119,7 @@
   <textarea id="nastenkaText" rows="2" placeholder="text na nástenku…"></textarea>
   <div class="ovladanie">
     <label><span data-w="20">obrázok</span><input id="nastenkaFoto" type="file" accept="image/*"></label>
-    <button id="pripnut" data-w="20">pripnúť text</button>
+    <button id="pripnut" data-w="20" hidden>pripnúť text</button>
   </div>
 </div>
 <pre id="kos" class="grid40" hidden>v v v  sem dole = vyhodiť  v v v</pre>
@@ -168,14 +170,33 @@ function ukazObrazovku(id, smer) {   // smer: "zdola" / "zhora" = animácia vyno
   if (smer) { $(id).classList.remove("zdola", "zhora"); void $(id).offsetWidth; $(id).classList.add(smer); }   // offsetWidth reštartuje animáciu
 }
 
-// potiahnutie prstom do strany (swipe)
-function swipe(el, smer, akcia) {   // smer: -1 = doľava, 1 = doprava
-  let x0, y0;
-  el.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-  el.addEventListener("touchend", e => {
-    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
-    if (dx * smer > 60 && Math.abs(dy) < 50) akcia();
-  });
+// posun do strany: obraz ide za prstom, susedná obrazovka sa vysúva vedľa neho;
+// po posune o viac ako 2 stĺpce gridu prejde celý sám, pri skoršom pustení sa vráti
+function swipeVedla(id, cielId, strana, akcia) {   // strana: 1 = cieľ je vpravo, -1 = vľavo
+  const a = $(id), b = $(cielId);
+  let x0, y0, smer, hotovo;
+  const posun = d => { a.style.transform = `translateX(${-d * strana}px)`; b.style.transform = `translateX(${(innerWidth - d) * strana}px)`; };
+  const dobehni = (d, potom) => {
+    hotovo = true;
+    a.style.transition = b.style.transition = "transform 0.3s ease-out";
+    posun(d);
+    setTimeout(() => {
+      potom();
+      [a, b].forEach(o => { o.style.transition = o.style.transform = ""; o.classList.remove("presun"); });
+    }, 300);
+  };
+  a.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; smer = null; hotovo = false; }, { passive: true });
+  a.addEventListener("touchmove", e => {
+    const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
+    if (hotovo) return;
+    if (!smer && Math.hypot(dx, dy) > 8) smer = Math.abs(dx) > Math.abs(dy) ? "x" : "y";   // zvislý ťah = posúvanie zoznamu
+    if (smer !== "x") return;
+    const d = Math.max(0, -dx * strana);   // o koľko px sa obraz posunul k cieľu
+    if (b.hidden) { b.hidden = false; a.classList.add("presun"); b.classList.add("presun"); }
+    posun(d);
+    if (d > 2 * innerWidth / STLPCE) dobehni(innerWidth, akcia);
+  }, { passive: true });
+  a.addEventListener("touchend", () => { if (smer === "x" && !hotovo) dobehni(0, () => b.hidden = true); });
 }
 
 // zvislé potiahnutie s podržaním: prst prejde aspoň 60 px a potom musí ostať 1 s na displeji (gulička sa načíta),
@@ -188,6 +209,7 @@ function swipeDrz(el, smer, akcia) {   // smer: -1 = hore, 1 = dole
     if (y0 === null || krok || (e.touches[0].clientY - y0) * smer < 60) return;
     let i = 0;
     $("gulicka").hidden = false;
+    $("gulicka").classList.toggle("navrchu", smer === 1);
     $("gulicka").textContent = riadok(stred("."));
     krok = setInterval(() => {
       i++;
@@ -276,7 +298,7 @@ function ukaz(r) {
   ryba = r; zvuk = zvukBytes = fotkaText = null;
   $("ryba").textContent = "\n\n" + rybaText(r);   // o 2 riadky nižšie
   $("fotka").textContent = ""; $("info").textContent = ""; $("komu").replaceChildren();
-  $("prehraj").disabled = true;
+  $("prehraj").hidden = true;
   $("tlacidlaRyba").hidden = false;
   $("tlacidlaPoslat").hidden = true;
 }
@@ -308,7 +330,7 @@ $("nahraj").onclick = async () => {
         const wav = await telefon(povodna);
         zvuk = URL.createObjectURL(wav);
         zvukBytes = new Uint8Array(await wav.arrayBuffer());
-        $("prehraj").disabled = false;
+        $("prehraj").hidden = false;
         jeCoPoslat();
         $("info").textContent = `hlasovka ${kB(wav)} kB (z ${kB(povodna)} kB ${nahravac.mimeType}) · 8 kHz 8 bit`;
       } catch (e) {
@@ -494,8 +516,8 @@ function domScena(naSusiaku = 0) {
   for (let r = 6; r <= 10; r++) daj(r, 0, VODA[r - 6] + "#".repeat(STLPCE - 8));   // voda vľavo, zem do konca
   daj(3, 0, "< jazero");                       // tabuľka
   daj(4, 3, "|"); daj(5, 3, "|"); daj(6, 3, "|");   // tyč tabuľky v plytkej vode
-  daj(3, 8, "-".repeat(26));                   // šnúra sušiaka od tabuľky po strechu
-  for (let i = 0; i < Math.min(naSusiaku, 6); i++) daj(4, 9 + i * 4, "><>");   // ryby na sušiaku
+  daj(3, 9, "-".repeat(25));                   // šnúra sušiaka len nad zemou, stĺpec od kraja vody po strechu
+  for (let i = 0; i < Math.min(naSusiaku, 6); i++) daj(4, 10 + i * 4, "><>");   // ryby na sušiaku
   daj(2, 35, "/\\");                           // domček na pravom kraji
   daj(3, 34, "/  \\");
   daj(4, 33, "/____\\");
@@ -530,8 +552,6 @@ function kresliDom() {
   $("zoznam").replaceChildren(
     nadpis(nove.length ? "pred domom" : "pred domom nič"),
     ...nove.map(f => tlacidlo("><> " + popis(f), () => otvor(f))),
-    nadpis(""),
-    nadpis("|====| sušiak |====|"),
     ...susiak.map(f => tlacidlo("><> " + popis(f), () => otvor(f))),
   );
 }
@@ -679,10 +699,11 @@ $("nastenkaFoto").onchange = async () => {
   zmenPlochu(p => p.veci.push(novaVec("foto", { fotka, velkost: 0, uhol: 0 })));
 };
 
+$("nastenkaText").oninput = () => $("pripnut").hidden = !$("nastenkaText").value.trim();   // pripnúť až s textom
 $("pripnut").onclick = () => {
   const text = $("nastenkaText").value.trim();
   if (!text) return;
-  $("nastenkaText").value = "";
+  $("nastenkaText").value = ""; $("pripnut").hidden = true;
   zmenPlochu(p => p.veci.push(novaVec("text", { text, velkost: 1, uhol: Math.round(Math.random() * 16 - 8) })));   // písmo mierne naklonené
 };
 
@@ -721,8 +742,8 @@ $("chatPoslat").onclick = async () => {
 // ---------- navigácia ----------
 
 const doDomu = () => { ukazObrazovku("dom"); $("otvorena").hidden = true; kresliDom(); skontroluj(); };
-swipe($("jazero"), -1, doDomu);                          // domček je vpravo: potiahnuť doľava
-swipe($("dom"), 1, () => ukazObrazovku("jazero"));       // jazero je vľavo: potiahnuť doprava
+swipeVedla("jazero", "dom", 1, doDomu);                          // domček je vpravo: potiahnuť doľava
+swipeVedla("dom", "jazero", -1, () => ukazObrazovku("jazero"));  // jazero je vľavo: potiahnuť doprava
 $("skupinaBtn").onclick = () => { ukazObrazovku("chat"); kresliChat(); };
 swipeDrz($("chat"), -1, () => { ukazObrazovku("nastenka", "zdola"); obnovPlochu(); });   // celý chat hore: nástenka sa vynorí zdola
 swipeDrz($("nastenka"), 1, () => { ukazObrazovku("chat", "zhora"); kresliChat(); });    // nástenka dole: späť na chat
