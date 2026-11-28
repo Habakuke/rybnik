@@ -14,17 +14,22 @@
   pre { margin: 0; line-height: 1.2; white-space: pre; overflow: hidden; }
   /* 0.6 = šírka znaku monospace voči výške písma, takže na šírku sa zmestí presne N stĺpcov */
   .grid40 { font-size: calc(100vw / 40 / 0.6); }
+  .grid64 { font-size: calc(100vw / 64 / 0.6); }
   .grid83 { font-size: calc(100vw / 83 / 0.6); }
-  button, label, input { font: inherit; font-size: 16px; color: #fff; background: #000; border: 1px solid #fff; padding: 4px 8px; margin: 4px; display: inline-block; }
-  input { display: block; width: calc(100% - 26px); }
+  button, label, input, textarea { font: inherit; font-size: 16px; color: #fff; background: #000; border: 1px solid #fff; padding: 4px 8px; margin: 4px; display: inline-block; }
+  input, textarea { display: block; width: calc(100% - 26px); }
   input[type=file] { display: none; }
   [hidden] { display: none !important; }
-  .info { font-size: 12px; padding: 4px; }
-  /* obrazovka na celú výšku: obsah hore, scéna a tlačidlá pri spodku */
-  .obrazovka { display: flex; flex-direction: column; min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
-  .hore { flex: 1; padding-top: 44px; }
-  .roh { position: fixed; top: calc(env(safe-area-inset-top) + 4px); right: 4px; }
+  .info { font-size: 12px; padding: 4px; text-align: center; }
   button:disabled, label:has(input:disabled) { opacity: 0.4; }
+  /* obrazovka na celú výšku: obsah jemne nad stredom, scéna a tlačidlá nad spodkom */
+  .obrazovka { display: flex; flex-direction: column; min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding-bottom: 6vh; box-sizing: border-box; }
+  .hore { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 64px 0 8vh; }
+  .zoznam { display: flex; flex-direction: column; align-items: center; }
+  /* tlačidlá v rohoch: vpravo vždy cesta (domček / k jazeru), vľavo druhá vec */
+  .vpravo, .vlavo { position: fixed; top: calc(env(safe-area-inset-top) + 40px); }
+  .vpravo { right: 4px; }
+  .vlavo { left: 4px; }
   /* riadok tlačidiel pod scénou: rovnako široké, vždy na jednom riadku */
   .ovladanie { display: flex; }
   .ovladanie > * { flex: 1; text-align: center; font-size: 14px; margin: 2px; padding: 8px 0; }
@@ -37,22 +42,23 @@
  nastavenie
 
  meno: malé písmená bez diakritiky
- skupina: organizácia/repozitár
+ skupina: vlastník/repozitár
  token: GitHub token na repozitár
 </pre>
   <input id="meno" placeholder="meno" autocapitalize="off" autocorrect="off">
-  <input id="repo" placeholder="organizácia/repozitár" autocapitalize="off" autocorrect="off">
+  <input id="repo" placeholder="vlastník/repozitár" autocapitalize="off" autocorrect="off">
   <input id="token" placeholder="token" type="password">
   <button id="ulozit">uložiť</button>
   <div id="navod" class="info"></div>
 </div>
 
 <div id="jazero" class="obrazovka" hidden>
-  <button id="domBtn" class="roh">domček</button>
+  <button id="nastenkaBtn" class="vlavo">nástenka</button>
+  <button id="domBtn" class="vpravo">domček</button>
   <div class="hore">
     <pre id="ryba" class="grid40"></pre>
     <pre id="fotka" class="grid83"></pre>
-    <div id="komu"></div>
+    <div id="komu" class="zoznam"></div>
     <div id="info" class="info"></div>
   </div>
   <pre id="scena" class="grid40"></pre>
@@ -65,40 +71,75 @@
 </div>
 
 <div id="dom" class="obrazovka" hidden>
+  <button id="zmenit" class="vlavo">nastavenie</button>
+  <button class="vpravo k-jazeru">← k jazeru</button>
   <div class="hore">
     <div id="otvorena" hidden>
       <pre id="otvorenaRyba" class="grid40"></pre>
       <pre id="otvorenaFotka" class="grid83"></pre>
-      <button id="prehrajDom">▶ prehrať</button>
-      <button id="susiak">zavesiť na sušiak</button>
-      <button id="voda">hodiť do vody</button>
+      <div class="ovladanie">
+        <button id="prehrajDom">▶ prehrať</button>
+        <button id="susiak">na sušiak</button>
+        <button id="voda">do vody</button>
+      </div>
     </div>
-    <div id="zoznam"></div>
+    <div id="zoznam" class="zoznam"></div>
     <div id="domInfo" class="info"></div>
   </div>
   <pre class="grid40">
-      /\
-     /  \
-    /____\
-    | [] |
-    |____|
+                  /\
+                 /  \
+                /____\
+                | [] |
+                |____|
 </pre>
+</div>
+
+<div id="nastenka" class="obrazovka" hidden>
+  <button class="vlavo otocit">↻ chat</button>
+  <button class="vpravo k-jazeru">← k jazeru</button>
+  <div class="hore">
+    <pre id="prispevky" class="grid64"></pre>
+    <div id="nastenkaInfo" class="info"></div>
+  </div>
+  <textarea id="nastenkaText" rows="3" placeholder="na nástenku…"></textarea>
+  <pre id="nastenkaFotka" class="grid83"></pre>
   <div class="ovladanie">
-    <button id="spat">← k jazeru</button>
-    <button id="zmenit">nastavenie</button>
+    <label>obrázok<input id="nastenkaFoto" type="file" accept="image/*"></label>
+    <button id="pripnut">pripnúť</button>
+  </div>
+</div>
+
+<div id="chat" class="obrazovka" hidden>
+  <button class="vlavo otocit">↻ nástenka</button>
+  <button class="vpravo k-jazeru">← k jazeru</button>
+  <div class="hore">
+    <pre id="spravy" class="grid64"></pre>
+    <div id="chatInfo" class="info"></div>
+  </div>
+  <input id="chatText" placeholder="správa…">
+  <div class="ovladanie">
+    <button id="chatPoslat">poslať</button>
   </div>
 </div>
 
 <script>
 const STLPCE = 40;
 const riadok = s => String(s).padEnd(STLPCE).slice(0, STLPCE);   // každý riadok scény má presne 40 znakov
+const stred = s => " ".repeat(Math.max(0, Math.floor((STLPCE - String(s).length) / 2))) + s;   // zarovnanie na stred v gride
+const zalom = (text, n) => String(text).split("\n").flatMap(r => r.match(new RegExp(`.{1,${n}}`, "g")) ?? [""]);   // dlhý text do riadkov po n znakov
 const $ = id => document.getElementById(id);
 const tlacidlo = (text, akcia) => Object.assign(document.createElement("button"), { textContent: text, onclick: akcia });
 const kB = blob => (blob.size / 1024).toFixed(1);
+const datum = cas => new Date(+cas).toLocaleString("sk", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 
 // pamäť v telefóne (nastavenie a ktoré ryby sú na sušiaku)
 const nacitaj = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const uloz = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+// prepínanie obrazoviek: vždy je viditeľná len jedna
+const OBRAZOVKY = ["nastavenie", "jazero", "dom", "nastenka", "chat"];
+const ukazObrazovku = id => OBRAZOVKY.forEach(o => $(o).hidden = o !== id);
 
 // ---------- ryby ----------
 
@@ -120,7 +161,7 @@ function ulov(nahoda = Math.random) {
 console.assert(RYBY.reduce((s, t) => s + t.sanca, 0) === 100, "šance musia dať spolu 100 %");
 console.assert(ulov(() => 0).hviezdy === 1 && ulov(() => 0.999).hviezdy === 5, "ulov() zle rozdeľuje vzácnosť");
 
-const rybaText = (r, od) => ["", r.ascii, `${r.meno} · ${r.cm} cm`, "*".repeat(r.hviezdy), od ? `od ${od}` : ""].map(riadok).join("\n");
+const rybaText = (r, od) => [r.ascii, "", `${r.meno} ${"*".repeat(r.hviezdy)}`, `${r.cm} cm`, od ? `od ${od}` : ""].map(s => riadok(stred(s))).join("\n");
 
 // ---------- jazero ----------
 
@@ -242,8 +283,9 @@ console.assert(vyska(15) > 1 && vyska(50) === 1 && vyska(250) < 1, "malá ryba m
 // jas každého bodu → znak (biele písmo na čiernom, takže svetlé = hustý znak)
 const ZNAKY = " .:-=+*#%@";
 const KONTRAST = 1.5;   // 1 = bez zmeny, viac = tvrdší obraz
-$("foto").onchange = async () => {
-  const img = await createImageBitmap($("foto").files[0]);
+
+async function asciiFotka(subor) {
+  const img = await createImageBitmap(subor);
   const s = 83, v = Math.round(img.height / img.width * s * 0.5);   // znak je 2× vyšší ako široký
   const c = document.createElement("canvas");
   c.width = s; c.height = v;
@@ -262,9 +304,13 @@ $("foto").onchange = async () => {
     }
     text += "\n";
   }
-  fotkaText = text;
-  $("fotka").textContent = text;
-  $("info").textContent = `ASCII fotka ${kB(new Blob([text]))} kB`;
+  return text;
+}
+
+$("foto").onchange = async () => {
+  fotkaText = await asciiFotka($("foto").files[0]);
+  $("fotka").textContent = fotkaText;
+  $("info").textContent = `ASCII fotka ${kB(new Blob([fotkaText]))} kB`;
 };
 
 // ---------- GitHub repozitár skupiny ----------
@@ -290,25 +336,36 @@ const textNaB64 = s => naB64(new TextEncoder().encode(s));
 const textZB64 = b64 => new TextDecoder().decode(zB64(b64));
 console.assert(textZB64(textNaB64("šťuka ><>")) === "šťuka ><>", "base64 musí vrátiť ten istý text");
 
+const zapis = (cesta, data, sprava) => api(cesta, "PUT", { message: sprava, content: textNaB64(JSON.stringify(data)) });
+const precitaj = async cesta => JSON.parse(textZB64((await api(cesta)).content));
+
+// zoznam súborov v priečinku; obsah sa sťahuje len pre nové (zvyšok je v pamäti)
+const pamat = {};
+async function priecinok(cesta, posledne) {
+  const subory = ((await api(cesta)) ?? []).filter(f => f.name.endsWith(".json")).sort((a, b) => a.name.localeCompare(b.name)).slice(-posledne);
+  for (const f of subory) if (!pamat[f.path]) pamat[f.path] = await precitaj(f.path);
+  return subory.map(f => pamat[f.path]);
+}
+
 // ---------- nastavenie ----------
 
 function ukazNastavenie() {
   $("meno").value = N?.meno ?? ""; $("repo").value = N?.repo ?? ""; $("token").value = N?.token ?? "";
-  $("nastavenie").hidden = false; $("jazero").hidden = $("dom").hidden = true;
+  ukazObrazovku("nastavenie");
 }
 
 $("ulozit").onclick = async () => {
   const meno = $("meno").value.trim().toLowerCase();
   const repo = $("repo").value.trim();
   if (!/^[a-z0-9_-]{1,20}$/.test(meno)) return $("navod").textContent = "meno: len malé písmená bez diakritiky, čísla, - a _";
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return $("navod").textContent = "skupina: v tvare organizácia/repozitár";
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return $("navod").textContent = "skupina: v tvare vlastník/repozitár";
   N = { meno, repo, token: $("token").value.trim() };
   $("navod").textContent = "overujem…";
   try {
     if (!await api(`domy/${meno}/.keep`)) await api(`domy/${meno}/.keep`, "PUT", { message: `${meno} si postavil domček`, content: "" });
     uloz("rybnik", N);
     $("navod").textContent = "";
-    $("nastavenie").hidden = true; $("jazero").hidden = false;
+    ukazObrazovku("jazero");
     skontroluj();
   } catch (e) {
     $("navod").textContent = e.message;
@@ -332,7 +389,7 @@ async function posli(komu) {
   const sprava = { od: N.meno, cas: Date.now(), ryba, fotka: fotkaText, zvuk: zvukBytes && naB64(pitch(zvukBytes, ryba.cm)) };
   $("info").textContent = "hádžem…";
   try {
-    await api(`domy/${komu}/${sprava.cas}-${N.meno}.json`, "PUT", { message: `ryba pre ${komu}`, content: textNaB64(JSON.stringify(sprava)) });
+    await zapis(`domy/${komu}/${sprava.cas}-${N.meno}.json`, sprava, `ryba pre ${komu}`);
     $("info").textContent = `ryba letí pred domček: ${komu}`;
     $("komu").replaceChildren();
   } catch (e) {
@@ -350,7 +407,7 @@ async function skontroluj() {
   try {
     mojeRyby = ((await api(`domy/${N.meno}`)) ?? []).filter(f => f.name.endsWith(".json"));
     const nove = mojeRyby.filter(f => !videne.has(f.name)).length;
-    $("domBtn").textContent = nove ? `domček · ${nove} nové` : "domček";
+    $("domBtn").textContent = nove ? `domček · ${nove}` : "domček";
     if (!$("dom").hidden) kresliDom();
   } catch (e) {
     $("domBtn").textContent = "domček · bez spojenia";
@@ -359,14 +416,15 @@ async function skontroluj() {
 setInterval(skontroluj, 60000);   // schránka: stačí raz za minútu, kým je appka otvorená
 
 function kresliDom() {
-  const popis = f => { const [cas, od] = f.name.replace(".json", "").split("-"); return `${od} · ${new Date(+cas).toLocaleDateString("sk")}`; };
-  const nadpis = text => Object.assign(document.createElement("pre"), { className: "grid40", textContent: riadok(text) });
+  const popis = f => { const [cas, od] = f.name.replace(".json", "").split("-"); return `${od} · ${datum(cas)}`; };
+  const nadpis = text => Object.assign(document.createElement("pre"), { className: "grid40", textContent: riadok(stred(text)) });
   const nove = mojeRyby.filter(f => !videne.has(f.name));
   const susiak = mojeRyby.filter(f => videne.has(f.name));
   $("zoznam").replaceChildren(
-    nadpis(nove.length ? "pred domom:" : "pred domom nič"),
+    nadpis(nove.length ? "pred domom" : "pred domom nič"),
     ...nove.map(f => tlacidlo("><> " + popis(f), () => otvor(f))),
-    nadpis("|=========| sušiak"),
+    nadpis(""),
+    nadpis("|====| sušiak |====|"),
     ...susiak.map(f => tlacidlo("><> " + popis(f), () => otvor(f))),
   );
 }
@@ -374,7 +432,7 @@ function kresliDom() {
 async function otvor(f) {
   $("domInfo").textContent = "vyťahujem rybu…";
   try {
-    const s = JSON.parse(textZB64((await api(f.path)).content));
+    const s = await precitaj(f.path);
     $("otvorenaRyba").textContent = rybaText(s.ryba, s.od);
     $("otvorenaFotka").textContent = s.fotka ?? "";   // obrázok jej vypadne z úst
     $("prehrajDom").hidden = !s.zvuk;
@@ -395,13 +453,85 @@ async function otvor(f) {
   }
 }
 
-$("domBtn").onclick = () => { $("jazero").hidden = true; $("dom").hidden = false; $("otvorena").hidden = true; kresliDom(); skontroluj(); };
-$("spat").onclick = () => { $("dom").hidden = true; $("jazero").hidden = false; };
+// ---------- nástenka ----------
+
+const NASTENKA_STLPCE = 64;
+let nastenkaFotka = null;
+
+async function kresliNastenku() {
+  try {
+    const prispevky = (await priecinok("nastenka", 30)).reverse();   // najnovšie hore
+    $("prispevky").textContent = prispevky.map(p => [
+      "-".repeat(NASTENKA_STLPCE),
+      `${p.od} · ${datum(p.cas)}`,
+      ...zalom(p.text ?? "", NASTENKA_STLPCE),
+    ].join("\n") + (p.fotka ? "\n" + p.fotka : "")).join("\n") || "nástenka je prázdna";
+    $("nastenkaInfo").textContent = "";
+  } catch (e) {
+    $("nastenkaInfo").textContent = e.message;
+  }
+}
+
+$("nastenkaFoto").onchange = async () => {
+  nastenkaFotka = await asciiFotka($("nastenkaFoto").files[0]);
+  $("nastenkaFotka").textContent = nastenkaFotka;
+};
+
+$("pripnut").onclick = async () => {
+  const text = $("nastenkaText").value.trim();
+  if (!text && !nastenkaFotka) return;
+  const p = { od: N.meno, cas: Date.now(), text, fotka: nastenkaFotka };
+  $("nastenkaInfo").textContent = "pripínam…";
+  try {
+    await zapis(`nastenka/${p.cas}-${N.meno}.json`, p, "príspevok na nástenku");
+    $("nastenkaText").value = ""; $("nastenkaFotka").textContent = ""; nastenkaFotka = null;
+    kresliNastenku();
+  } catch (e) {
+    $("nastenkaInfo").textContent = e.message;
+  }
+};
+
+// ---------- chat (druhá strana nástenky) ----------
+
+async function kresliChat() {
+  try {
+    const spravy = await priecinok("chat", 50);
+    $("spravy").textContent = spravy.flatMap(s => zalom(`${s.od}: ${s.text}`, NASTENKA_STLPCE)).join("\n") || "zatiaľ ticho";
+    $("chatInfo").textContent = "";
+    window.scrollTo(0, document.body.scrollHeight);
+  } catch (e) {
+    $("chatInfo").textContent = e.message;
+  }
+}
+setInterval(() => !$("chat").hidden && kresliChat(), 10000);   // chat kontroluje častejšie, len kým je otvorený
+
+$("chatPoslat").onclick = async () => {
+  const text = $("chatText").value.trim();
+  if (!text) return;
+  const s = { od: N.meno, cas: Date.now(), text };
+  $("chatText").value = "";
+  try {
+    await zapis(`chat/${s.cas}-${N.meno}.json`, s, "správa");
+    kresliChat();
+  } catch (e) {
+    $("chatInfo").textContent = e.message;
+    $("chatText").value = text;   // správa sa nestratí
+  }
+};
+
+// ---------- navigácia ----------
+
+$("domBtn").onclick = () => { ukazObrazovku("dom"); $("otvorena").hidden = true; kresliDom(); skontroluj(); };
+$("nastenkaBtn").onclick = () => { ukazObrazovku("nastenka"); kresliNastenku(); };
+document.querySelectorAll(".k-jazeru").forEach(b => b.onclick = () => ukazObrazovku("jazero"));
+document.querySelectorAll(".otocit").forEach(b => b.onclick = () => {
+  if ($("chat").hidden) { ukazObrazovku("chat"); kresliChat(); } else { ukazObrazovku("nastenka"); kresliNastenku(); }
+});
 $("zmenit").onclick = ukazNastavenie;
 
 // ---------- štart ----------
 
-if (N) { $("jazero").hidden = false; skontroluj(); } else ukazNastavenie();
+if (N) { ukazObrazovku("jazero"); skontroluj(); } else ukazNastavenie();
 </script>
 </body>
 </html>
