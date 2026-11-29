@@ -9,241 +9,293 @@
 <link rel="manifest" href="manifest.json">
 <title>Rybník</title>
 <style>
-  html, body { margin: 0; background: #000; color: #fff; overscroll-behavior: none; overflow-x: hidden; }
-  body { font-family: ui-monospace, Menlo, Consolas, monospace; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  /* u = jeden stĺpec ASCII gridu (šírka / 40); všetky tvary sú násobky u, takže sedia s ASCII */
+  :root { --u: calc(100vw / 40); }
+  html, body { margin: 0; background: #000; color: #fff; overscroll-behavior: none; overflow: hidden; }
+  body { font-family: ui-monospace, Menlo, Consolas, monospace; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   pre { margin: 0; line-height: 1.2; white-space: pre; overflow: hidden; }
-  /* 0.6 = šírka znaku monospace voči výške písma, takže na šírku sa zmestí presne N stĺpcov */
-  .grid40 { font-size: calc(100vw / 40 / 0.6); }
-  .grid48 { font-size: calc(100vw / 48 / 0.6); }
-  .grid83 { font-size: calc(100vw / 83 / 0.6); }
-  /* tlačidlá sú len ASCII text v ráme z +-|, v tom istom gride ako scéna */
-  button, label { font: inherit; font-size: calc(100vw / 40 / 0.6); line-height: 1.2; color: #fff; background: none; border: none; padding: 0; margin: 0; white-space: pre; text-align: left; }
-  input, textarea { font: inherit; font-size: 16px; color: #fff; background: #000; border: 1px solid #fff; padding: 4px 8px; margin: 4px; display: block; width: calc(100% - 26px); }
-  input[type=file] { display: none; }
   [hidden] { display: none !important; }
-  .info { font-size: 12px; padding: 4px; text-align: center; }
-  /* obrazovka na celú výšku: obsah jemne nad stredom, scéna 6 riadkov gridu nad spodkom (riadok = 100vw / 40 / 0.6 × 1.2 = 5vw) */
-  /* pevná výška: scéna je vždy na tom istom mieste, aj keď je hore veľa obsahu (ten sa posúva vnútri .hore) */
-  .obrazovka { position: fixed; top: env(safe-area-inset-top); left: 0; width: 100%; display: flex; flex-direction: column; height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding-bottom: calc(6vh + 30vw); box-sizing: border-box; }
-  .hore { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; padding: calc(40px + 30vw) 0 0; }
-  .hore > * { flex-shrink: 0; }   /* obsah sa nezmršťuje (inak by orezalo rybu), radšej sa posúva */
-  .hore > :first-child { margin-top: auto; }   /* obsah jemne nad stredom; keď sa nezmestí, dá sa posúvať */
-  .hore > :last-child { margin-bottom: 8vh; }
-  .zoznam { display: flex; flex-direction: column; align-items: center; }
-  /* miesto na 2 riadky tlačidiel (2 × 3 riadky gridu) je vždy rezervované, aby sa scéna nehýbala a hladina bola všade v rovnakej výške */
-  .tlacidla { height: 30vw; }
-  .ovladanie { display: flex; }
-  /* tlačidlá v rohoch */
-  .vpravo, .vlavo { position: fixed; top: calc(env(safe-area-inset-top) + 40px + 15vw); z-index: 2; }
-  .vpravo { right: 0; }
-  .vlavo { left: 0; }
-  /* nástenka: voľná plocha, veci sa dajú posúvať */
-  #nastenka { padding-bottom: 6vh; }
-  #plocha { position: relative; flex: 1; margin-top: calc(40px + 30vw); overflow: hidden; }
-  .vec { position: absolute; touch-action: none; user-select: none; -webkit-user-select: none; transform-origin: top left; }
+  /* 0.6 = šírka znaku monospace voči výške písma: na šírku sa zmestí presne N znakov */
+  .g20 { font-size: calc(100vw / 20 / 0.6); }
+  .g40 { font-size: calc(100vw / 40 / 0.6); }
+  .g48 { font-size: calc(100vw / 48 / 0.6); }
+  .stred { text-align: center; }
+  .info { font-size: 12px; padding: 4px; text-align: center; min-height: 1.2em; }
+  input, textarea { font: inherit; font-size: 16px; color: #fff; background: #000; border: 1.5px solid #fff; padding: 4px 8px; margin: var(--u) calc(3 * var(--u)); display: block; width: calc(34 * var(--u)); box-sizing: border-box; -webkit-user-select: text; user-select: text; }
+  input[type=file] { display: none; }
+
+  /* ---- tvary: obdĺžnik 6u × 16u (pár) alebo 34u (jeden), zaoblenie 1,5u; kruh 10u; čiara 1,5 px; aktívny = biela výplň ---- */
+  .tl { font: inherit; font-size: calc(100vw / 40 / 0.6); color: #fff; background: #000; border: 1.5px solid #fff; border-radius: calc(1.5 * var(--u)); height: calc(6 * var(--u)); width: calc(16 * var(--u)); padding: 0; display: grid; place-items: center; box-sizing: border-box; }
+  .tl.siroke { width: calc(34 * var(--u)); }
+  .tl.on, .tl:active { background: #fff; color: #000; }
+  .rad { display: flex; justify-content: center; gap: calc(2 * var(--u)); margin: var(--u) 0; }
+  .rad.kruhy { gap: calc(10 * var(--u)); }   /* dva kruhy 10u s medzerou 10u: stredy na 1/4 a 3/4 šírky */
+  .kruh { position: relative; overflow: hidden; width: calc(10 * var(--u)); height: calc(10 * var(--u)); border: 1.5px solid #fff; border-radius: 50%; box-sizing: border-box; display: grid; place-items: center; font-size: calc(100vw / 40 / 0.6); touch-action: none; flex-shrink: 0; }
+  /* výplň zdola: --plne 0 až 1 (podržanie na poslanie, nahrávanie) */
+  .kruh::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--plne, 0) * 100%); background: #fff; }
+  .kruh span { position: relative; mix-blend-mode: difference; }   /* text ostane čitateľný na bielej aj čiernej */
+  .cas { text-align: center; height: 1.2em; }
+  .kamarati { display: flex; gap: calc(2 * var(--u)); overflow-x: auto; padding: var(--u) calc(3 * var(--u)); }
+  .ram { border: 1.5px solid #fff; width: calc(28 * var(--u)); margin: var(--u) auto; display: block; }
+
+  /* ---- obrazovky: rybník v strede, faraón vľavo, vysielačka vpravo, nástenka hore, chat dole ---- */
+  .panel { position: fixed; inset: 0; display: flex; flex-direction: column; background: #000; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + var(--u)) 0 calc(env(safe-area-inset-bottom) + var(--u)); }
+  .nadpis { display: flex; justify-content: center; gap: calc(4 * var(--u)); padding: var(--u) 0; }
+  .smer { text-align: center; padding: var(--u) 0; }
+  .klik { cursor: pointer; }
+  .vypln { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+  .okno { position: fixed; inset: 0; background: #000; z-index: 5; display: flex; flex-direction: column; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + var(--u)) 0 calc(env(safe-area-inset-bottom) + var(--u)); overflow-y: auto; }
+
+  /* nástenka */
+  #plocha { position: relative; flex: 1; overflow: hidden; touch-action: none; }
+  #kresba { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .vec { position: absolute; touch-action: none; transform-origin: center; }
+  #plocha.kreslim .vec { pointer-events: none; }
   #kos { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 8px); left: 0; right: 0; text-align: center; z-index: 3; }
-  /* chat a nástenka sú pod sebou: nástenka sa vynorí zdola, chat zhora */
-  @keyframes zdola { from { transform: translateY(100%); } }
-  @keyframes zhora { from { transform: translateY(-100%); } }
-  .zdola { animation: zdola 0.35s ease-out; }
-  .zhora { animation: zhora 0.35s ease-out; }
-  /* posun medzi jazerom a domčekom: kým sa obraz hýbe, texty a tlačidlá sú vypnuté, ostane len scéna */
-  .presun .hore, .presun button, .presun .tlacidla { visibility: hidden; }
-  #gulicka { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 20vw); z-index: 5; }
-  #gulicka.navrchu { top: calc(env(safe-area-inset-top) + 40px + 35vw); bottom: auto; }   /* ťah dole: gulička hore, pod prstom */
-  #celaFotka { position: fixed; inset: 0; background: #000; display: flex; align-items: center; z-index: 4; }
-  /* QR pozvánka: 1 pixel = 1 štvorček kódu, zväčšené bez rozmazania */
+  #celaFotka { position: fixed; inset: 0; background: #000; display: flex; align-items: center; justify-content: center; z-index: 6; }
+
   #qr { display: block; width: 70vw; margin: 8px auto; image-rendering: pixelated; }
-  #skener { position: fixed; inset: 0; background: #000; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 6; }
+  #skener { position: fixed; inset: 0; background: #000; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 7; }
   #kamera { width: 100%; }
+  svg { display: block; }
+  svg .ciara { fill: none; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  svg .plne { fill: #fff; }
+  svg text { fill: #fff; font-family: ui-monospace, Menlo, Consolas, monospace; }
 </style>
 </head>
 <body>
 
-<div id="nastavenie" hidden>
-  <pre class="grid40">
- nastavenie
+<!-- ================= rybník ================= -->
+<div id="rybnik" class="panel">
+  <pre id="kNastenke" class="g40 smer klik">^ nástenka</pre>
+  <div class="nadpis g20"><span id="kFaraonovi" class="klik">&lt;</span><span id="titul" class="klik">rybnik</span><span id="kVysielacke" class="klik">&gt;</span></div>
+  <div class="vypln">
+    <pre id="ulovok" class="g40 stred klik"></pre>
+    <div id="info" class="info"></div>
+  </div>
+  <pre id="breh" class="g40"></pre>
+  <pre id="voda" class="g40 klik"></pre>
+  <pre id="stav" class="g40 stred"></pre>
+  <pre id="kChatu" class="g40 smer klik">v chat</pre>
+</div>
 
- meno: malé písmená bez diakritiky
- skupina: vlastník/repozitár
- token: GitHub token na repozitár
+<!-- ================= faraón (vľavo) ================= -->
+<div id="faraon" class="panel" hidden>
+  <div class="nadpis g20"><span>faraón</span><span class="klik" data-spat="r">&gt;</span></div>
+  <div class="vypln">
+    <button class="tl siroke" style="margin: var(--u) auto" data-zatial>Vytvoriť</button>
+    <button class="tl siroke" style="margin: var(--u) auto" data-zatial>Pripojiť</button>
+    <div class="info faraonInfo"></div>
+  </div>
+  <pre class="g40">
+                               /
+                              /
+                             |
+                             |
+========================================</pre>
+</div>
 
- skupinu a token vyplní aj pozvánka
+<!-- ================= vysielačka (vpravo) ================= -->
+<div id="vysielacka" class="panel" hidden>
+  <div class="nadpis g20"><span class="klik" data-spat="l">&lt;</span><span>walky talky</span></div>
+  <div class="vypln">
+    <svg viewBox="0 0 40 46" style="width: 100%">
+      <rect class="ciara" x="6" y="0" width="3" height="10"/>
+      <rect class="ciara" x="6" y="11" width="28" height="34"/>
+      <rect class="ciara" x="7.5" y="12.5" width="25" height="5"/>
+      <text id="kanalText" x="9" y="16.3" font-size="2.6">|l| ch_01</text>
+      <rect class="ciara" x="8" y="19.5" width="7" height="10"/>
+      <rect id="kanalHore" class="ciara ovl" x="9" y="20.5" width="5" height="4"/>
+      <rect id="kanalDole" class="ciara ovl" x="9" y="24.5" width="5" height="4"/>
+      <text x="10.1" y="23.6" font-size="2.6" pointer-events="none">^</text>
+      <text x="10.4" y="27.6" font-size="2.6" pointer-events="none">v</text>
+      <rect class="ciara" x="17" y="19.5" width="15.5" height="5"/>
+      <text x="18" y="23" font-size="2.2" pointer-events="none">||||||||||||</text>
+      <circle class="ciara" cx="20" cy="36.5" r="7.2"/>
+      <circle id="ptt" class="ciara ovl" cx="20" cy="36.5" r="6.4"/>
+      <g id="vlny" hidden>
+        <path class="ciara" d="M34.5 9 a3 3 0 0 1 3 3"/>
+        <path class="ciara" d="M34.5 6 a6 6 0 0 1 6 6"/>
+      </g>
+    </svg>
+    <div class="info">bez spojenia: vysielačka sa doplní po teste</div>
+  </div>
+</div>
+
+<!-- ================= nástenka (hore) ================= -->
+<div id="nastenka" class="panel" hidden>
+  <div id="plocha"><svg id="kresba"></svg></div>
+  <div id="nastenkaInfo" class="info"></div>
+  <textarea id="nastenkaText" rows="2" placeholder="text na nástenku…"></textarea>
+  <div class="rad">
+    <label class="tl">obrázok<input id="nastenkaFoto" type="file" accept="image/*"></label>
+    <button id="pripnut" class="tl" hidden>pripnúť</button>
+  </div>
+  <div class="rad">
+    <button id="ceruzka" class="tl">ceruzka</button>
+    <button id="guma" class="tl">guma</button>
+  </div>
+  <pre class="g40 smer klik" data-spat="d">v rybnik</pre>
+</div>
+<pre id="kos" class="g40" hidden>v v v  sem dole = vyhodiť  v v v</pre>
+<div id="celaFotka" hidden><pre id="celaFotkaText"></pre></div>
+
+<!-- ================= chat (dole) ================= -->
+<div id="chat" class="panel" hidden>
+  <pre class="g40 smer klik hlavicka" data-spat="u">^ rybnik</pre>
+  <div class="vypln" style="justify-content: flex-start; overflow-y: auto" id="chatHore">
+    <pre id="spravy" class="g48"></pre>
+  </div>
+  <div id="chatInfo" class="info"></div>
+  <input id="chatText" placeholder="správa…">
+  <div class="rad"><button id="chatPoslat" class="tl siroke" hidden>poslať</button></div>
+</div>
+
+<!-- ================= okno ryby: úlovok alebo ryba od kamaráta ================= -->
+<div id="okno" class="okno" hidden>
+  <div class="nadpis g20"><span id="zavriet" class="klik">&lt; rybnik</span></div>
+  <div class="vypln">
+    <pre id="obraz" class="ram" hidden></pre>
+    <pre id="velkaRyba" class="g20 stred"></pre>
+    <pre id="popis" class="g40 stred"></pre>
+    <div id="oknoInfo" class="info"></div>
+  </div>
+  <div id="nahravanie" class="rad kruhy">
+    <div><div id="casHlas" class="cas g40"></div><div id="hlasovka" class="kruh"><span>hlasovka</span></div></div>
+    <div><div id="casVideo" class="cas g40"></div><div id="video" class="kruh"><span>video</span></div></div>
+  </div>
+  <div id="kamarati" class="kamarati" hidden></div>
+  <div id="doruceneTl" class="rad" hidden>
+    <button id="prehrat" class="tl" style="width: calc(10 * var(--u))">|&gt;</button>
+    <button id="zavesit" class="tl" style="width: calc(10 * var(--u))">zavesiť</button>
+    <button id="vyhodit" class="tl" style="width: calc(10 * var(--u))">vyhodiť</button>
+  </div>
+  <video id="zdroj" playsinline muted hidden></video>
+</div>
+
+<!-- ================= nastavenie (ťuk na nadpis rybnik) ================= -->
+<div id="nastavenie" class="okno" hidden>
+  <div class="nadpis g20"><span class="klik" id="zavrietNastavenie">&lt; rybnik</span></div>
+  <div id="prihlasenie">
+    <pre class="g40">
+ skupina: chat, ryby kamarátom, nástenka
+ skupinu a token vyplní pozvánka
 </pre>
-  <button id="skenovat" data-w="24">naskenovať pozvánku</button>
-  <input id="kod" placeholder="alebo vlož kód z pozvánky" autocapitalize="off" autocorrect="off">
-  <input id="meno" placeholder="meno" autocapitalize="off" autocorrect="off">
-  <input id="repo" placeholder="vlastník/repozitár" autocapitalize="off" autocorrect="off">
-  <input id="token" placeholder="token" type="password">
-  <button id="ulozit" data-w="12">uložiť</button>
+    <div class="rad"><button id="skenovat" class="tl siroke">naskenovať pozvánku</button></div>
+    <input id="kod" placeholder="alebo vlož kód z pozvánky" autocapitalize="off" autocorrect="off">
+    <input id="meno" placeholder="meno (malé písmená bez diakritiky)" autocapitalize="off" autocorrect="off">
+    <input id="repo" placeholder="vlastník/repozitár" autocapitalize="off" autocorrect="off">
+    <input id="token" placeholder="token" type="password">
+    <div class="rad"><button id="ulozit" class="tl">uložiť</button></div>
+  </div>
+  <div id="pripojene" hidden>
+    <pre id="pripojeneText" class="g40"></pre>
+    <div class="rad"><button id="odhlasit" class="tl">odhlásiť</button></div>
+  </div>
   <div id="navod" class="info"></div>
   <div id="pozvat" hidden>
-    <pre class="grid40">
+    <pre class="g40">
 
  pozvať kamaráta
  token, ktorý si mu vyrobil na GitHube
 </pre>
     <input id="tokenKamarata" placeholder="token kamaráta" type="password">
     <canvas id="qr" hidden></canvas>
-    <button id="poslatKod" data-w="20" hidden>poslať kód</button>
+    <div class="rad"><button id="poslatKod" class="tl siroke" hidden>poslať kód</button></div>
   </div>
 </div>
 <div id="skener" hidden>
   <video id="kamera" playsinline muted></video>
-  <button id="zrusitSken" data-w="12">zrušiť</button>
+  <div class="rad"><button id="zrusitSken" class="tl">zrušiť</button></div>
 </div>
-
-<div id="jazero" class="obrazovka" hidden>
-  <button id="skupinaBtn" class="vlavo" data-w="12">skupina</button>
-  <div class="hore">
-    <pre id="ryba" class="grid40"></pre>
-    <pre id="fotka" class="grid83"></pre>
-    <div id="komu" class="zoznam"></div>
-    <div id="info" class="info"></div>
-  </div>
-  <pre id="scena" class="grid40"></pre>
-  <div class="tlacidla">
-    <div id="tlacidlaRyba" class="ovladanie" hidden>
-      <button id="nahraj" data-w="13">nahrať</button>
-      <button id="prehraj" data-w="13" hidden>prehrať</button>
-      <label><span data-w="14">obrázok</span><input id="foto" type="file" accept="image/*"></label>
-    </div>
-    <div id="tlacidlaPoslat" class="ovladanie" hidden>
-      <button id="poslat" data-w="20">poslať</button>
-      <button id="zahodit" data-w="20">zahodiť</button>
-    </div>
-  </div>
-</div>
-
-<div id="dom" class="obrazovka" hidden>
-  <button id="zmenit" class="vlavo" data-w="14">nastavenie</button>
-  <div class="hore">
-    <div id="otvorena" hidden>
-      <pre id="otvorenaRyba" class="grid40"></pre>
-      <pre id="otvorenaFotka" class="grid83"></pre>
-      <div class="ovladanie">
-        <button id="prehrajDom" data-w="13">prehrať</button>
-        <button id="susiak" data-w="13">na sušiak</button>
-        <button id="voda" data-w="14">do vody</button>
-      </div>
-    </div>
-    <div id="zoznam" class="zoznam"></div>
-    <div id="domInfo" class="info"></div>
-  </div>
-  <pre id="domScena" class="grid40"></pre>
-  <div class="tlacidla"></div>
-</div>
-
-<div id="nastenka" class="obrazovka" hidden>
-  <button class="vlavo k-jazeru" data-w="12">&lt; jazero</button>
-  <div id="plocha"></div>
-  <div id="nastenkaInfo" class="info"></div>
-  <textarea id="nastenkaText" rows="2" placeholder="text na nástenku…"></textarea>
-  <div class="ovladanie">
-    <label><span data-w="20">obrázok</span><input id="nastenkaFoto" type="file" accept="image/*"></label>
-    <button id="pripnut" data-w="20" hidden>pripnúť text</button>
-  </div>
-</div>
-<pre id="kos" class="grid40" hidden>v v v  sem dole = vyhodiť  v v v</pre>
-<pre id="gulicka" class="grid40" hidden></pre>
-<div id="celaFotka" hidden><pre id="celaFotkaText" class="grid83"></pre></div>
 
 <script src="qrcode.js"></script>
 <script src="jsQR.js"></script>
-
-<div id="chat" class="obrazovka" hidden>
-  <button class="vlavo k-jazeru" data-w="12">&lt; jazero</button>
-  <div class="hore">
-    <pre id="spravy" class="grid48"></pre>
-    <div id="chatInfo" class="info"></div>
-  </div>
-  <input id="chatText" placeholder="správa…">
-  <div class="ovladanie">
-    <button id="chatPoslat" data-w="40" hidden>poslať</button>
-  </div>
-</div>
-
 <script>
 const STLPCE = 40;
 const riadok = s => String(s).padEnd(STLPCE).slice(0, STLPCE);   // každý riadok scény má presne 40 znakov
-const stred = s => " ".repeat(Math.max(0, Math.floor((STLPCE - String(s).length) / 2))) + s;   // zarovnanie na stred v gride
-// dlhý text do riadkov po najviac n znakov, láme sa na medzerách (príliš dlhé slovo sa rozdelí)
 const zalom = (text, n) => String(text).split("\n").flatMap(r => r.match(new RegExp(`\\S.{0,${n - 1}}(?=\\s|$)|\\S{${n}}`, "g")) ?? [""]);
 console.assert(zalom("ahoj vsetci, v sobotu ryby!", 24).join("|") === "ahoj vsetci, v sobotu|ryby!", "zalom() má lámať na medzerách");
 const $ = id => document.getElementById(id);
-const kB = blob => (blob.size / 1024).toFixed(1);
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const datum = cas => new Date(+cas).toLocaleString("sk", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+const sekundy = ms => (ms / 1000).toFixed(2);
 
-// ASCII rám okolo textu: šírka w znakov vrátane okrajov
-const ram = (text, w = String(text).length + 4) => {
-  const vnutri = w - 2, s = String(text).slice(0, vnutri), l = Math.floor((vnutri - s.length) / 2);
-  return `+${"-".repeat(vnutri)}+\n|${" ".repeat(l)}${s}${" ".repeat(vnutri - l - s.length)}|\n+${"-".repeat(vnutri)}+`;
-};
-console.assert(ram("ok", 6) === "+----+\n| ok |\n+----+", "rám má byť presne w znakov široký");
-const napis = (el, text) => el.textContent = ram(text, +el.dataset.w || undefined);   // zmena textu tlačidla, rám ostane
-document.querySelectorAll("[data-w]").forEach(el => napis(el, el.textContent));
-const tlacidlo = (text, akcia) => Object.assign(document.createElement("button"), { textContent: ram(String(text).slice(0, 36)), onclick: akcia });
-
-// pamäť v telefóne (nastavenie a ktoré ryby sú na sušiaku)
 const nacitaj = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const uloz = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-// prepínanie obrazoviek: vždy je viditeľná len jedna
-const OBRAZOVKY = ["nastavenie", "jazero", "dom", "nastenka", "chat"];
-function ukazObrazovku(id, smer) {   // smer: "zdola" / "zhora" = animácia vynorenia
-  OBRAZOVKY.forEach(o => $(o).hidden = o !== id);
-  if (smer) { $(id).classList.remove("zdola", "zhora"); void $(id).offsetWidth; $(id).classList.add(smer); }   // offsetWidth reštartuje animáciu
+let N = nacitaj("rybnik");   // { meno, repo, token }, bez neho funguje len rybárčenie
+
+// ---------- navigácia: posun za prstom alebo po ťuku, plynulo, mimo gridu ----------
+
+const SUSEDIA = { rybnik: { l: "faraon", r: "vysielacka", u: "nastenka", d: "chat" }, faraon: { r: "rybnik" }, vysielacka: { l: "rybnik" }, nastenka: { d: "rybnik" }, chat: { u: "rybnik" } };
+const SMER = { l: [1, 0], r: [-1, 0], u: [0, 1], d: [0, -1] };   // kam sa pohne aktuálna obrazovka, keď ideme k susedovi
+let teraz = "rybnik", prechod = false;
+const dostupne = id => N || (id !== "nastenka" && id !== "chat");   // nástenka a chat patria skupine
+const ciel = sm => { const c = SUSEDIA[teraz][sm]; return c && dostupne(c) ? c : null; };
+
+function nastav(id, sm, p) {   // p = 0 (začiatok) až 1 (cieľ na mieste)
+  const [dx, dy] = SMER[sm];
+  $(teraz).style.transform = `translate(${dx * p * innerWidth}px, ${dy * p * innerHeight}px)`;
+  $(id).style.transform = `translate(${-dx * (1 - p) * innerWidth}px, ${-dy * (1 - p) * innerHeight}px)`;
 }
 
-// posun do strany: obraz ide za prstom, susedná obrazovka sa vysúva vedľa neho;
-// po posune o viac ako 2 stĺpce gridu prejde celý sám, pri skoršom pustení sa vráti
-function swipeVedla(id, cielId, strana, akcia) {   // strana: 1 = cieľ je vpravo, -1 = vľavo
-  const a = $(id), b = $(cielId);
-  let x0, y0, smer, hotovo;
-  const posun = d => { a.style.transform = `translateX(${-d * strana}px)`; b.style.transform = `translateX(${(innerWidth - d) * strana}px)`; };
-  const dobehni = (d, potom) => {
-    hotovo = true;
-    a.style.transition = b.style.transition = "transform 0.3s ease-out";
-    posun(d);
-    setTimeout(() => {
-      potom();
-      [a, b].forEach(o => { o.style.transition = o.style.transform = ""; o.classList.remove("presun"); });
-    }, 300);
-  };
-  a.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; smer = null; hotovo = false; }, { passive: true });
-  a.addEventListener("touchmove", e => {
-    const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
-    if (hotovo) return;
-    if (!smer && Math.hypot(dx, dy) > 8) smer = Math.abs(dx) > Math.abs(dy) ? "x" : "y";   // zvislý ťah = posúvanie zoznamu
-    if (smer !== "x") return;
-    const d = Math.max(0, -dx * strana);   // o koľko px sa obraz posunul k cieľu
-    if (b.hidden) { b.hidden = false; a.classList.add("presun"); b.classList.add("presun"); }
-    posun(d);
-    if (d > 2 * innerWidth / STLPCE) dobehni(innerWidth, akcia);
-  }, { passive: true });
-  a.addEventListener("touchend", () => { if (smer === "x" && !hotovo) dobehni(0, () => b.hidden = true); });
+function dobehni(id, sm, hotovo) {
+  prechod = true;
+  [teraz, id].forEach(o => $(o).style.transition = "transform 0.35s ease-out");
+  nastav(id, sm, hotovo ? 1 : 0);
+  setTimeout(() => {
+    [teraz, id].forEach(o => $(o).style.transition = $(o).style.transform = "");
+    if (hotovo) { $(teraz).hidden = true; teraz = id; pri(id); } else $(id).hidden = true;
+    prechod = false;
+  }, 360);
 }
 
-// zvislé potiahnutie s podržaním: prst prejde aspoň 60 px a potom musí ostať 1 s na displeji (gulička sa načíta),
-// aby náhodný pohyb pri čítaní neprepol stránku
-function swipeDrz(el, smer, akcia) {   // smer: -1 = hore, 1 = dole
-  let y0 = null, krok = null;
-  const zrus = () => { clearInterval(krok); krok = null; $("gulicka").hidden = true; };
-  el.addEventListener("touchstart", e => { y0 = e.target.closest(".vec, input, textarea, button") ? null : e.touches[0].clientY; }, { passive: true });
-  el.addEventListener("touchmove", e => {
-    if (y0 === null || krok || (e.touches[0].clientY - y0) * smer < 60) return;
-    let i = 0;
-    $("gulicka").hidden = false;
-    $("gulicka").classList.toggle("navrchu", smer === 1);
-    $("gulicka").textContent = riadok(stred("."));
-    krok = setInterval(() => {
-      i++;
-      $("gulicka").textContent = riadok(stred(".oO@"[Math.min(i, 3)]));
-      if (i === 4) { zrus(); y0 = null; akcia(); }
-    }, 250);
-  }, { passive: true });
-  el.addEventListener("touchend", zrus);
+function prejdi(sm) {   // po ťuku: ten istý posun, len celý naraz
+  const id = ciel(sm);
+  if (!id || prechod) return;
+  $(id).hidden = false; nastav(id, sm, 0);
+  requestAnimationFrame(() => requestAnimationFrame(() => dobehni(id, sm, true)));   // dva snímky: prehliadač najprv vykreslí štart
 }
+
+let tah = null;
+document.addEventListener("touchstart", e => {
+  const t = e.target;
+  if (prechod || !$("okno").hidden || !$("nastavenie").hidden) return;
+  if (t.closest("button, input, textarea, label, .vec, .kruh, .ovl")) return;
+  if (teraz === "chat" && !t.closest(".hlavicka")) return;   // v chate sa správy posúvajú, prechod len z hornej lišty
+  if (teraz === "nastenka" && kreslenie) return;
+  tah = { x: e.touches[0].clientX, y: e.touches[0].clientY, sm: null, p: 0 };
+}, { passive: true });
+document.addEventListener("touchmove", e => {
+  if (!tah) return;
+  const dx = e.touches[0].clientX - tah.x, dy = e.touches[0].clientY - tah.y;
+  if (!tah.sm) {
+    if (Math.hypot(dx, dy) < 8) return;
+    const sm = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "l" : "r") : (dy > 0 ? "u" : "d");
+    if (!ciel(sm)) return tah = null;
+    tah.sm = sm; tah.id = ciel(sm); $(tah.id).hidden = false;
+  }
+  const [sx, sy] = SMER[tah.sm];
+  tah.p = Math.max(0, Math.min(1, sx ? dx * sx / innerWidth : dy * sy / innerHeight));
+  nastav(tah.id, tah.sm, tah.p);
+}, { passive: true });
+document.addEventListener("touchend", () => {
+  if (tah?.sm) dobehni(tah.id, tah.sm, tah.p > 0.2);
+  tah = null;
+});
+
+function pri(id) {   // čo sa načíta, keď obrazovka príde
+  if (id === "nastenka") obnovPlochu();
+  if (id === "chat") kresliChat();
+}
+
+$("kNastenke").onclick = () => prejdi("u");
+$("kChatu").onclick = () => prejdi("d");
+$("kFaraonovi").onclick = () => prejdi("l");
+$("kVysielacke").onclick = () => prejdi("r");
+document.querySelectorAll("[data-spat]").forEach(el => el.onclick = () => prejdi(el.dataset.spat));
+const ukazSkupinu = () => $("kNastenke").hidden = $("kChatu").hidden = !N;   // šípky na nástenku a chat len so skupinou
 
 // ---------- ryby ----------
 
@@ -257,8 +309,7 @@ const RYBY = [
   { hviezdy: 5, sanca: 1,  druhy: [["zlatá rybka", 5, 15, "*><", "(", "°>*", 1], ["zlatý sumec", 250, 300, "*><", "(", "°=<*", 10]] },
 ];
 
-// ryba dlhšia ako stred svojho rozsahu má viditeľne dlhšie telo (najviac o 3 znaky)
-function asciiRyby([, od, po, chvost, telo, hlava, k], cm) {
+function asciiRyby([, od, po, chvost, telo, hlava, k], cm) {   // dlhšia ryba = dlhšie telo (najviac o 3 znaky)
   const stredCm = (od + po) / 2;
   const navyse = cm > stredCm ? Math.round((cm - stredCm) / (po - stredCm) * 3) : 0;
   return chvost + telo.repeat(k + navyse) + hlava;
@@ -275,73 +326,114 @@ console.assert(RYBY.reduce((s, t) => s + t.sanca, 0) === 100, "šance musia dať
 console.assert(ulov(() => 0).hviezdy === 1 && ulov(() => 0.999).hviezdy === 5, "ulov() zle rozdeľuje vzácnosť");
 console.assert(asciiRyby(RYBY[1].druhy[0], 80).length === asciiRyby(RYBY[1].druhy[0], 30).length + 3, "najdlhší kapor má mať o 3 znaky dlhšie telo");
 
-const rybaText = (r, od) => [r.ascii, "", `${r.meno} ${"*".repeat(r.hviezdy)}`, `${r.cm} cm`, od ? `od ${od}` : ""].map(s => riadok(stred(s))).join("\n");
+const rybaPopis = (r, od) => [`${r.meno} ${"*".repeat(r.hviezdy)}`, `${r.cm} cm`, od ? `od ${od}` : ""].join("\n");
 
-// ---------- jazero ----------
+// ---------- scéna rybníka ----------
 
-let noveRyby = 0;   // počet nových rýb pred domčekom, ukazuje sa pri šípke
+// breh: dom vľavo, sušiak od domu po kôl, rybár na konci brehu s prútom nad vodou.
+// Zavesené ryby visia pod šnúrou, nové ryby od kamarátov ležia na zemi pod sušiakom.
+const VISI = [8, 12, 16, 20], NOVE = [9, 14, 19];   // stĺpce miest pre ryby
+let stav = "pokoj", mojeRyby = [], videne = new Set(nacitaj("videne") ?? []);
 
-// riadok 6 je hladina; šípka > k domčeku je vpravo tesne nad hladinou (riadok 5)
-function scena(stav) {   // stav: "pokoj" | "caka" | "zaber"
-  const ciara = stav === "pokoj" ? "" : "                 |";
-  const sipka = `domček${noveRyby ? " " + noveRyby : ""} >`;
-  const s = [
-    "",
-    "      .            *          .",
-    "",
-    "    o------------------.",
-    "   /|\\" + ciara,
-    riadok("   / \\" + ciara).slice(0, STLPCE - sipka.length) + sipka,
-    "########~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
-    "######## ~  ~~   ~  ~~   ~   ~~  ~   ~ ~",
-    "########~~   ~   ~~    ~  ~~   ~  ~~  ~ ",
-    "########   ~  ~~    ~  ~~   ~    ~~  ~ ~",
-    "######## ~   ~   ~~   ~   ~~   ~   ~~  ~",
-  ].map(riadok);
-  if (stav !== "pokoj") s[6] = s[6].slice(0, 23) + (stav === "zaber" ? "!" : "o") + s[6].slice(24);   // plavák v stĺpci 23 pod špičkou prúta
-  return s.join("\n");
+function kresliBreh() {
+  const s = Array.from({ length: 7 }, () => " ".repeat(STLPCE));
+  const daj = (r, st, t) => s[r] = s[r].slice(0, st) + t + s[r].slice(st + t.length);
+  daj(0, 3, "/\\"); daj(1, 2, "/  \\"); daj(2, 1, "/    \\"); daj(3, 1, "| [] |"); daj(4, 1, "|    |"); daj(5, 1, "|____|");
+  daj(3, 7, "-".repeat(16)); [3, 4, 5].forEach(r => daj(r, 23, "|"));   // šnúra a kôl sušiaka
+  daj(3, 29, "o"); daj(4, 28, "/|\\"); daj(5, 28, "/ \\");            // rybár
+  daj(4, 31, "/"); daj(3, 32, "/"); daj(2, 33, "/"); daj(1, 34, "/"); daj(0, 35, ".");   // prút
+  if (stav !== "pokoj") for (let r = 1; r <= 6; r++) daj(r, 35, "|");  // vlasec
+  daj(6, 0, "=".repeat(33));                                           // zem končí, ďalej voda
+  // klikateľné ryby: nové (najstaršie prvé) na zemi, zavesené (najnovšie) na šnúre
+  const nove = mojeRyby.filter(f => !videne.has(f.name)).slice(0, NOVE.length);
+  const visi = mojeRyby.filter(f => videne.has(f.name)).slice(-VISI.length);
+  const klik = [...nove.map((f, i) => ({ r: 5, st: NOVE[i], f })), ...visi.map((f, i) => ({ r: 4, st: VISI[i], f }))];
+  $("breh").innerHTML = s.map((row, r) => {
+    let out = "", i = 0;
+    for (const k of klik.filter(k => k.r === r)) { out += esc(row.slice(i, k.st)) + `<span class="klik" data-f="${esc(k.f.name)}">&gt;&lt;&gt;</span>`; i = k.st + 3; }
+    return out + esc(row.slice(i));
+  }).join("\n");
 }
+$("breh").onclick = e => { const f = mojeRyby.find(f => f.name === e.target.dataset?.f); if (f) otvorDorucenu(f); };
 
-let stav = "pokoj", stavText = "ťukni na jazero";
-const kresli = (text = stavText) => { stavText = text; $("scena").textContent = scena(stav) + "\n\n" + riadok(text); };
-kresli();
+function kresliVodu() {
+  const s = ["~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~", " ~  ~~   ~  ~~   ~   ~~  ~   ~ ~  ~~  ~ ", "~~   ~   ~~    ~  ~~   ~  ~~  ~   ~~  ~"];
+  if (stav !== "pokoj") s[0] = s[0].slice(0, 35) + (stav === "zaber" ? "!" : "o") + s[0].slice(36);   // plavák pod vlascom
+  $("voda").textContent = s.join("\n");
+}
+const kresliScenu = () => { kresliBreh(); kresliVodu(); };
+const napisStav = t => $("stav").textContent = t;
 
-$("scena").onclick = () => {
+let ryba = null;   // aktuálny úlovok a čo na ňom visí
+$("voda").onclick = () => {
   if (stav !== "pokoj") return;
-  zahod();   // nové nahodenie: starý úlovok a tlačidlá zmiznú
-  stav = "caka"; kresli("čakáš…");
+  ryba = null; $("ulovok").textContent = "";
+  stav = "caka"; kresliScenu(); napisStav("čakáš…");
   setTimeout(() => {
-    stav = "zaber"; kresli("záber!");
-    setTimeout(() => { stav = "pokoj"; ukaz(ulov()); kresli("ťukni na jazero"); }, 800);
+    stav = "zaber"; kresliScenu(); napisStav("záber!");
+    setTimeout(() => {
+      stav = "pokoj"; kresliScenu();
+      ryba = { ...ulov(), zvuk: null, zvukMs: 0, fotka: null, video: null };
+      $("ulovok").textContent = ryba.ascii + "\n\n" + rybaPopis(ryba);
+      napisStav(N ? "ťukni na rybu" : "ťukni na jazero");
+    }, 800);
   }, 1000 + Math.random() * 3000);
 };
+$("ulovok").onclick = () => ryba && otvorUlovok();
 
-// aktuálny úlovok a čo na ňom visí
-let ryba, zvuk, zvukBytes, fotkaText;
+// ---------- okno ryby ----------
 
-function ukaz(r) {
-  ryba = r; zvuk = zvukBytes = fotkaText = null;
-  $("ryba").textContent = "\n\n" + rybaText(r);   // o 2 riadky nižšie
-  $("fotka").textContent = ""; $("info").textContent = ""; $("komu").replaceChildren();
-  $("prehraj").hidden = true;
-  $("tlacidlaRyba").hidden = false;
-  $("tlacidlaPoslat").hidden = true;
+let otvorena = null;   // ryba od kamaráta, ktorá je v okne
+function ukazObraz(text, stlpce) {   // fotka alebo snímok videa v ráme, písmo podľa počtu stĺpcov
+  $("obraz").hidden = !text;
+  $("obraz").textContent = text ?? "";
+  $("obraz").style.fontSize = `calc(28 * var(--u) / ${stlpce} / 0.6)`;
+}
+const ukazPrilohu = r => r.video ? ukazObraz(r.video.snimky[0], VIDEO_STLPCE) : ukazObraz(r.fotka, FOTKA_STLPCE);
+
+function otvorUlovok() {
+  otvorena = null;
+  $("velkaRyba").textContent = ryba.ascii;
+  $("popis").textContent = rybaPopis(ryba);
+  ukazPrilohu(ryba);
+  $("nahravanie").hidden = !N;   // nahrávať má zmysel, len keď je komu poslať
+  $("casHlas").textContent = ryba.zvuk ? sekundy(ryba.zvukMs) : "";
+  $("casVideo").textContent = ryba.video ? sekundy(ryba.video.snimky.length * 1000 / VIDEO_FPS) : ryba.fotka ? "foto" : "";
+  $("hlasovka").parentElement.hidden = $("video").parentElement.hidden = false;
+  $("doruceneTl").hidden = true;
+  $("oknoInfo").textContent = "";
+  ukazKamaratov();
+  $("okno").hidden = false;
 }
 
-function zahod() {
-  ryba = zvuk = zvukBytes = fotkaText = null;
-  $("ryba").textContent = ""; $("fotka").textContent = ""; $("komu").replaceChildren();
-  $("tlacidlaRyba").hidden = $("tlacidlaPoslat").hidden = true;
+function zavriOkno() { vypniKameru(); $("okno").hidden = true; }
+$("zavriet").onclick = zavriOkno;
+
+// prehranie: hlasovka a video naraz
+let prehravanie;
+function prehraj(r) {
+  clearInterval(prehravanie);
+  if (r.zvuk) new Audio(URL.createObjectURL(new Blob([r.zvuk instanceof Uint8Array ? r.zvuk : zB64(r.zvuk)], { type: "audio/wav" }))).play();
+  if (r.video) {
+    let i = 0;
+    prehravanie = setInterval(() => { ukazObraz(r.video.snimky[i++], VIDEO_STLPCE); if (i === r.video.snimky.length) clearInterval(prehravanie); }, 1000 / VIDEO_FPS);
+  }
 }
-$("zahodit").onclick = () => { zahod(); $("info").textContent = ""; };
 
-const jeCoPoslat = () => $("tlacidlaPoslat").hidden = !(zvukBytes || fotkaText);   // poslať až s hlasovkou alebo fotkou
+// podržanie: krátky ťuk a držanie sú dve rôzne akcie
+function tukAleboDrz(el, tuk, drzStart, drzKoniec) {
+  let casovac, drzi = false;
+  el.onpointerdown = () => { drzi = false; casovac = setTimeout(() => { drzi = true; drzStart(); }, 250); };
+  el.onpointerup = el.onpointercancel = () => { clearTimeout(casovac); drzi ? drzKoniec() : tuk(); drzi = false; };
+}
 
-// ---------- hlasovka ----------
+// ---------- hlasovka: držať = nahrávať, ťuk = prehrať ----------
 
-let nahravac;
-$("nahraj").onclick = async () => {
-  if (nahravac?.state === "recording") return nahravac.stop();
+const MAX_MS = 5000;
+let nahravac, hlasStart, hlasTik;
+tukAleboDrz($("hlasovka"), () => ryba?.zvuk && prehraj({ zvuk: ryba.zvuk }), zacniHlas, () => nahravac?.state === "recording" && nahravac.stop());
+
+async function zacniHlas() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const kusy = [];
@@ -349,29 +441,33 @@ $("nahraj").onclick = async () => {
     nahravac.ondataavailable = e => kusy.push(e.data);
     nahravac.onstop = async () => {
       stream.getTracks().forEach(t => t.stop());
-      napis($("nahraj"), "nahrať");
-      const povodna = new Blob(kusy, { type: nahravac.mimeType });
+      clearInterval(hlasTik);
+      const ms = Math.min(MAX_MS, Date.now() - hlasStart);
+      $("hlasovka").style.setProperty("--plne", 0);
+      $("video").parentElement.hidden = false;
+      $("velkaRyba").textContent = ryba.ascii;
       try {
-        const wav = await telefon(povodna);
-        zvuk = URL.createObjectURL(wav);
-        zvukBytes = new Uint8Array(await wav.arrayBuffer());
-        $("prehraj").hidden = false;
-        jeCoPoslat();
-        $("info").textContent = `hlasovka ${kB(wav)} kB (z ${kB(povodna)} kB ${nahravac.mimeType}) · 8 kHz 8 bit`;
-      } catch (e) {
-        $("info").textContent = "úprava zvuku nejde: " + e.message;
-      }
+        const wav = await telefon(new Blob(kusy, { type: nahravac.mimeType }));
+        ryba.zvuk = new Uint8Array(await wav.arrayBuffer()); ryba.zvukMs = ms;
+        $("casHlas").textContent = sekundy(ms);
+        ukazKamaratov();
+      } catch (e) { $("oknoInfo").textContent = "úprava zvuku nejde: " + e.message; }
     };
     nahravac.start();
-    napis($("nahraj"), "stop");
-    setTimeout(() => nahravac.state === "recording" && nahravac.stop(), 15000);   // najviac 15 s
-  } catch (e) {
-    $("info").textContent = "mikrofón nejde: " + e.message;
-  }
-};
-$("prehraj").onclick = () => zvuk && new Audio(zvuk).play();
+    hlasStart = Date.now();
+    $("video").parentElement.hidden = true;   // počas nahrávania len jeden kruh
+    let i = 0;
+    hlasTik = setInterval(() => {   // čas, výplň kruhu a ryba „spieva“
+      const ms = Date.now() - hlasStart;
+      $("casHlas").textContent = sekundy(Math.min(ms, MAX_MS));
+      $("hlasovka").style.setProperty("--plne", Math.min(1, ms / MAX_MS));
+      $("velkaRyba").textContent = ryba.ascii + ["", " )", " ))", " )))"][i++ % 4];
+      if (ms >= MAX_MS && nahravac.state === "recording") nahravac.stop();
+    }, 100);
+  } catch (e) { $("oknoInfo").textContent = "mikrofón nejde: " + e.message; }
+}
 
-// lofi ako z telefónu: 8 kHz, mono, len pásmo 300 – 3400 Hz, 8 bit, asi 8 kB za sekundu
+// lofi ako z telefónu: 8 kHz, mono, len pásmo 300 – 3400 Hz, 8 bit
 async function telefon(blob) {
   const ac = new AudioContext();
   const zdroj = await ac.decodeAudioData(await blob.arrayBuffer());
@@ -386,12 +482,11 @@ async function telefon(blob) {
   return wav8((await off.startRendering()).getChannelData(0), 8000);
 }
 
-// 8-bitový WAV: hlavička 44 bajtov + 1 bajt na vzorku
-function wav8(x, hz) {
+function wav8(x, hz) {   // 8-bitový WAV: hlavička 44 bajtov + 1 bajt na vzorku
   const b = new DataView(new ArrayBuffer(44 + x.length));
   const text = (o, s) => [...s].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
   text(0, "RIFF"); b.setUint32(4, 36 + x.length, true); text(8, "WAVEfmt ");
-  b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);   // PCM, mono
+  b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
   b.setUint32(24, hz, true); b.setUint32(28, hz, true); b.setUint16(32, 1, true); b.setUint16(34, 8, true);
   text(36, "data"); b.setUint32(40, x.length, true);
   x.forEach((v, i) => b.setUint8(44 + i, Math.max(0, Math.min(255, Math.round(v * 127 + 128)))));
@@ -399,9 +494,8 @@ function wav8(x, hz) {
 }
 console.assert(wav8(new Float32Array(10), 8000).size === 54, "WAV má mať 44 bajtov hlavičky + 1 bajt na vzorku");
 
-// pitch podľa veľkosti ryby: malá ryba vyšší hlas, veľká nižší
-const vyska = cm => Math.min(1.6, Math.max(0.6, Math.sqrt(50 / cm)));
-function pitch(wav, cm) {   // prepíše vzorkovaciu frekvenciu v hlavičke WAV: viac vzoriek za sekundu = rýchlejšie a vyššie
+const vyska = cm => Math.min(1.6, Math.max(0.6, Math.sqrt(50 / cm)));   // malá ryba vyšší hlas
+function pitch(wav, cm) {   // iná vzorkovacia frekvencia v hlavičke = rýchlejšie a vyššie
   const kopia = wav.slice();
   const hz = Math.round(8000 * vyska(cm));
   new DataView(kopia.buffer).setUint32(24, hz, true);
@@ -410,18 +504,18 @@ function pitch(wav, cm) {   // prepíše vzorkovaciu frekvenciu v hlavičke WAV:
 }
 console.assert(vyska(15) > 1 && vyska(50) === 1 && vyska(250) < 1, "malá ryba má mať vyšší hlas ako veľká");
 
-// ---------- ASCII fotka ----------
+// ---------- ASCII obraz: fotka a video ----------
 
-// jas každého bodu na znak (biele písmo na čiernom, takže svetlé = hustý znak)
 const ZNAKY = " .:-=+*#%@";
-const KONTRAST = 1.5;   // 1 = bez zmeny, viac = tvrdší obraz
+const KONTRAST = 1.5;
+const FOTKA_STLPCE = 83, VIDEO_STLPCE = 48, VIDEO_FPS = 6;
 
-async function asciiFotka(subor) {
-  const img = await createImageBitmap(subor);
-  const s = 83, v = Math.round(img.height / img.width * s * 0.5);   // znak je 2× vyšší ako široký
+function asciiObraz(img, s) {   // img: obrázok alebo video; s = počet stĺpcov
+  const w = img.videoWidth || img.width, h = img.videoHeight || img.height;
+  const v = Math.round(h / w * s * 0.5);   // znak je 2× vyšší ako široký
   const c = document.createElement("canvas");
   c.width = s; c.height = v;
-  const g = c.getContext("2d");
+  const g = c.getContext("2d", { willReadFrequently: true });
   g.drawImage(img, 0, 0, s, v);
   const d = g.getImageData(0, 0, s, v).data;
   const jas = [];
@@ -430,25 +524,146 @@ async function asciiFotka(subor) {
   let text = "";
   for (let y = 0; y < v; y++) {
     for (let x = 0; x < s; x++) {
-      const j = (jas[y * s + x] - min) / rozsah;                       // roztiahnutie: najtmavší bod 0, najsvetlejší 1
-      const k = Math.min(1, Math.max(0, (j - 0.5) * KONTRAST + 0.5));   // ešte viac kontrastu okolo stredu
+      const j = (jas[y * s + x] - min) / rozsah;
+      const k = Math.min(1, Math.max(0, (j - 0.5) * KONTRAST + 0.5));
       text += ZNAKY[Math.min(ZNAKY.length - 1, Math.floor(k * ZNAKY.length))];
     }
     text += "\n";
   }
   return text;
 }
+const asciiFotka = async subor => asciiObraz(await createImageBitmap(subor), FOTKA_STLPCE);
 
-$("foto").onchange = async () => {
-  fotkaText = await asciiFotka($("foto").files[0]);
-  $("fotka").textContent = fotkaText;
-  jeCoPoslat();
-  $("info").textContent = `ASCII fotka ${kB(new Blob([fotkaText]))} kB`;
+// video kruh: prvý ťuk zapne kameru, potom ťuk = fotka, držanie = ASCII video do 5 s
+let kamera = null, nahlad, natacanie = null;
+async function zapniKameru() {
+  try {
+    kamera = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+  } catch (e) { return $("oknoInfo").textContent = "kamera nejde: " + e.message; }
+  $("zdroj").srcObject = kamera;
+  await $("zdroj").play();
+  $("hlasovka").parentElement.hidden = true;
+  $("casVideo").textContent = "0.00";
+  nahlad = setInterval(() => {   // živý náhľad v ASCII; pri natáčaní sa snímky zbierajú
+    const snimok = asciiObraz($("zdroj"), VIDEO_STLPCE);
+    ukazObraz(snimok, VIDEO_STLPCE);
+    if (!natacanie) return;
+    natacanie.snimky.push(snimok);
+    const ms = natacanie.snimky.length * 1000 / VIDEO_FPS;
+    $("casVideo").textContent = sekundy(ms);
+    $("video").style.setProperty("--plne", ms / MAX_MS);
+    if (ms >= MAX_MS) dotoc();
+  }, 1000 / VIDEO_FPS);
+}
+function vypniKameru() {
+  clearInterval(nahlad);
+  kamera?.getTracks().forEach(t => t.stop());
+  kamera = natacanie = null;
+  $("video").style.setProperty("--plne", 0);
+  if (!$("okno").hidden && !otvorena) $("hlasovka").parentElement.hidden = false;
+}
+function dotoc() {
+  if (!natacanie) return;
+  ryba.video = { fps: VIDEO_FPS, snimky: natacanie.snimky }; ryba.fotka = null;
+  vypniKameru();
+  ukazPrilohu(ryba);
+  ukazKamaratov();
+}
+tukAleboDrz($("video"),
+  () => {
+    if (!kamera) return zapniKameru();
+    ryba.fotka = asciiObraz($("zdroj"), FOTKA_STLPCE); ryba.video = null;
+    vypniKameru();
+    ukazPrilohu(ryba); $("casVideo").textContent = "foto";
+    ukazKamaratov();
+  },
+  () => { if (kamera) natacanie = { snimky: [] }; else zapniKameru(); },
+  dotoc);
+
+// ---------- poslanie: držať kruh kamaráta, kým sa nenaplní ----------
+
+function drzNaPoslanie(el, akcia) {
+  let t0, krok;
+  const stop = () => { clearInterval(krok); el.style.setProperty("--plne", 0); };
+  el.onpointerdown = () => {
+    t0 = performance.now();
+    krok = setInterval(() => {
+      const p = Math.min(1, (performance.now() - t0) / 1000);
+      el.style.setProperty("--plne", p);
+      if (p === 1) { stop(); akcia(); }
+    }, 30);
+  };
+  el.onpointerup = el.onpointerleave = el.onpointercancel = stop;
+}
+
+async function ukazKamaratov() {
+  const je = N && !otvorena && ryba && (ryba.zvuk || ryba.fotka || ryba.video);   // poslať až s hlasovkou, fotkou alebo videom
+  $("kamarati").hidden = !je;
+  if (!je) return;
+  try {
+    const domy = ((await api("domy")) ?? []).filter(d => d.type === "dir" && d.name !== N.meno);
+    $("kamarati").replaceChildren(...domy.map(d => {
+      const k = Object.assign(document.createElement("div"), { className: "kruh" });
+      k.append(Object.assign(document.createElement("span"), { textContent: d.name }));
+      drzNaPoslanie(k, () => posli(d.name));
+      return k;
+    }));
+    if (!domy.length) $("oknoInfo").textContent = "zatiaľ tu nikto iný nemá domček";
+  } catch (e) { $("oknoInfo").textContent = e.message; }
+}
+
+async function posli(komu) {
+  const { zvuk, zvukMs, fotka, video, ...r } = ryba;
+  const sprava = { od: N.meno, cas: Date.now(), ryba: r, fotka, video, zvuk: zvuk && naB64(pitch(zvuk, ryba.cm)) };
+  $("oknoInfo").textContent = "hádžem…";
+  try {
+    await zapis(`domy/${komu}/${sprava.cas}-${N.meno}.json`, sprava, `ryba pre ${komu}`);
+    ryba = null; $("ulovok").textContent = "";
+    zavriOkno();
+    napisStav(`ryba letí ku: ${komu}`);
+  } catch (e) { $("oknoInfo").textContent = e.message; }
+}
+
+// ---------- ryby od kamarátov ----------
+
+async function otvorDorucenu(f) {
+  napisStav("vyťahujem rybu…");
+  try {
+    const s = await precitaj(f.path);
+    otvorena = f;
+    $("velkaRyba").textContent = s.ryba.ascii;
+    $("popis").textContent = rybaPopis(s.ryba, s.od) + "\n" + datum(f.name.split("-")[0]);
+    ukazPrilohu(s);
+    $("nahravanie").hidden = $("kamarati").hidden = true;
+    $("doruceneTl").hidden = false;
+    $("prehrat").hidden = !s.zvuk && !s.video;
+    $("prehrat").onclick = () => prehraj(s);
+    $("zavesit").hidden = videne.has(f.name);
+    $("oknoInfo").textContent = "";
+    $("okno").hidden = false;
+    napisStav("");
+  } catch (e) { napisStav(e.message); }
+}
+$("zavesit").onclick = () => { videne.add(otvorena.name); uloz("videne", [...videne]); zavriOkno(); kresliBreh(); };
+$("vyhodit").onclick = async () => {
+  try {
+    await api(otvorena.path, "DELETE", { message: "ryba do vody", sha: otvorena.sha });
+    videne.delete(otvorena.name); uloz("videne", [...videne]);
+    zavriOkno(); napisStav("šplech");
+    skontroluj();
+  } catch (e) { $("oknoInfo").textContent = e.message; }
 };
 
-// ---------- GitHub repozitár skupiny ----------
+async function skontroluj() {
+  if (!N) return;
+  try {
+    mojeRyby = ((await api(`domy/${N.meno}`)) ?? []).filter(f => f.name.endsWith(".json"));
+    kresliBreh();
+  } catch { napisStav("bez spojenia"); }
+}
+setInterval(skontroluj, 60000);   // schránka: stačí raz za minútu
 
-let N = nacitaj("rybnik");   // { meno, repo, token }
+// ---------- GitHub repozitár skupiny ----------
 
 async function api(cesta, metoda = "GET", telo) {
   const r = await fetch(`https://api.github.com/repos/${N.repo}/contents/${encodeURI(cesta)}`, {
@@ -462,7 +677,6 @@ async function api(cesta, metoda = "GET", telo) {
   return r.json();
 }
 
-// GitHub chce obsah súboru v base64; kúsky po 32 kB, aby String.fromCharCode nedostal priveľa argumentov
 const naB64 = bytes => { let s = ""; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(s); };
 const zB64 = b64 => Uint8Array.from(atob(b64.replace(/\s/g, "")), c => c.charCodeAt(0));
 const textNaB64 = s => naB64(new TextEncoder().encode(s));
@@ -472,7 +686,6 @@ console.assert(textZB64(textNaB64("šťuka ><>")) === "šťuka ><>", "base64 mus
 const zapis = (cesta, data, sprava) => api(cesta, "PUT", { message: sprava, content: textNaB64(JSON.stringify(data)) });
 const precitaj = async cesta => JSON.parse(textZB64((await api(cesta)).content));
 
-// zoznam súborov v priečinku; obsah sa sťahuje len pre nové (zvyšok je v pamäti)
 const pamat = {};
 async function priecinok(cesta, posledne) {
   const subory = ((await api(cesta)) ?? []).filter(f => f.name.endsWith(".json")).sort((a, b) => a.name.localeCompare(b.name)).slice(-posledne);
@@ -483,18 +696,47 @@ async function priecinok(cesta, posledne) {
 // ---------- nastavenie ----------
 
 function ukazNastavenie() {
-  $("meno").value = N?.meno ?? ""; $("repo").value = N?.repo ?? ""; $("token").value = N?.token ?? "";
-  $("pozvat").hidden = !N;   // pozývať môže len ten, kto už je v skupine
-  ukazObrazovku("nastavenie");
+  $("prihlasenie").hidden = !!N;   // po prihlásení token z obrazovky zmizne
+  $("pripojene").hidden = $("pozvat").hidden = !N;
+  if (N) $("pripojeneText").textContent = `\n meno: ${N.meno}\n skupina: ${N.repo} · pripojené\n`;
+  $("navod").textContent = "";
+  $("nastavenie").hidden = false;
 }
+$("titul").onclick = ukazNastavenie;
+$("zavrietNastavenie").onclick = () => $("nastavenie").hidden = true;
+
+$("ulozit").onclick = async () => {
+  const meno = $("meno").value.trim().toLowerCase();
+  const repo = $("repo").value.trim();
+  if (!/^[a-z0-9_-]{1,20}$/.test(meno)) return $("navod").textContent = "meno: len malé písmená bez diakritiky, čísla, - a _";
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return $("navod").textContent = "skupina: v tvare vlastník/repozitár";
+  N = { meno, repo, token: $("token").value.trim() };
+  $("navod").textContent = "overujem…";
+  try {
+    if (!await api(`domy/${meno}/.keep`)) await api(`domy/${meno}/.keep`, "PUT", { message: `${meno} si postavil domček`, content: "" });
+    uloz("rybnik", N);
+    ["kod", "token"].forEach(id => $(id).value = "");
+    ukazSkupinu(); skontroluj();
+    ukazNastavenie();
+  } catch (e) {
+    N = nacitaj("rybnik");
+    $("navod").textContent = e.message;
+  }
+};
+
+$("odhlasit").onclick = () => {
+  if (!confirm("Odhlásiť? Token sa z telefónu zmaže, na návrat treba znova pozvánku.")) return;
+  try { localStorage.removeItem("rybnik"); } catch {}
+  N = null; mojeRyby = [];
+  ukazSkupinu(); kresliBreh(); ukazNastavenie();
+};
 
 // ---------- pozvánka: QR kód alebo text ----------
 
-// kód pozvánky je jeden riadok: rybnik:vlastník/repozitár:token
-const KOD = /^rybnik:([\w.-]+\/[\w.-]+):(\S+)$/;
+const KOD = /^rybnik:([\w.-]+\/[\w.-]+):(\S+)$/;   // rybnik:vlastník/repozitár:token
 const pozvanka = () => `rybnik:${N.repo}:${$("tokenKamarata").value.trim()}`;
 
-function pouziKod(text) {   // vyplní skupinu a token; vráti false, ak to nie je kód Rybníka
+function pouziKod(text) {
   const m = String(text).trim().match(KOD);
   if (!m) return false;
   $("repo").value = m[1]; $("token").value = m[2];
@@ -508,9 +750,8 @@ $("kod").oninput = () => {
   if (text && !pouziKod(text)) $("navod").textContent = "toto nie je kód z pozvánky";
 };
 
-// QR: biely okraj 4 štvorčeky, čierne štvorčeky kódu; canvas má 1 pixel na štvorček, CSS ho zväčší
 function kresliQR(text) {
-  const q = qrcode(0, "L");   // 0 = veľkosť podľa dĺžky textu, L = najmenšia oprava chýb, kód je najjednoduchší
+  const q = qrcode(0, "L");
   q.addData(text); q.make();
   const n = q.getModuleCount(), c = $("qr"), g = c.getContext("2d");
   c.width = c.height = n + 8;
@@ -521,25 +762,21 @@ function kresliQR(text) {
 
 $("tokenKamarata").oninput = () => {
   const je = !!$("tokenKamarata").value.trim();
-  $("qr").hidden = $("poslatKod").hidden = !je;   // QR a poslať až s tokenom
+  $("qr").hidden = $("poslatKod").hidden = !je;
   if (je) kresliQR(pozvanka());
 };
 
-// poslať kód: ponuka Zdieľať v iPhone (Správy, Mail …); kde nie je, kód sa skopíruje
 $("poslatKod").onclick = async () => {
-  if (navigator.share) return navigator.share({ text: pozvanka() }).catch(() => {});   // zrušenie ponuky nie je chyba
+  if (navigator.share) return navigator.share({ text: pozvanka() }).catch(() => {});
   await navigator.clipboard.writeText(pozvanka());
   $("navod").textContent = "kód skopírovaný";
 };
 
-// skenovanie: zadná kamera, každý snímok sa zmenší a jsQR v ňom hľadá QR kód
 let skenStream = null;
 $("skenovat").onclick = async () => {
   try {
     skenStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-  } catch (e) {
-    return $("navod").textContent = "kamera nejde: " + e.message;
-  }
+  } catch (e) { return $("navod").textContent = "kamera nejde: " + e.message; }
   const v = $("kamera");
   v.srcObject = skenStream;
   await v.play();
@@ -553,7 +790,7 @@ $("skenovat").onclick = async () => {
       const qr = jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
       if (qr && pouziKod(qr.data)) return zastavSken();
     }
-    requestAnimationFrame(krok);   // ďalší snímok
+    requestAnimationFrame(krok);
   };
   krok();
 };
@@ -564,156 +801,32 @@ function zastavSken() {
 }
 $("zrusitSken").onclick = zastavSken;
 
-$("ulozit").onclick = async () => {
-  const meno = $("meno").value.trim().toLowerCase();
-  const repo = $("repo").value.trim();
-  if (!/^[a-z0-9_-]{1,20}$/.test(meno)) return $("navod").textContent = "meno: len malé písmená bez diakritiky, čísla, - a _";
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return $("navod").textContent = "skupina: v tvare vlastník/repozitár";
-  N = { meno, repo, token: $("token").value.trim() };
-  $("navod").textContent = "overujem…";
-  try {
-    if (!await api(`domy/${meno}/.keep`)) await api(`domy/${meno}/.keep`, "PUT", { message: `${meno} si postavil domček`, content: "" });
-    uloz("rybnik", N);
-    $("navod").textContent = "";
-    ukazObrazovku("jazero");
-    skontroluj();
-  } catch (e) {
-    $("navod").textContent = e.message;
-  }
-};
+// ---------- nástenka: voľná plocha s kreslením ----------
 
-// ---------- posielanie ----------
+const PLOCHA = "nastenka/plocha.json", KOS = "nastenka/kos", KOS_MAX = 30;
+const ZAKLAD = { text: 48, foto: 4 * 83 };   // základná veľkosť: text ako chat, fotka na 1/4 šírky
+let plocha = { veci: [], kresba: [] }, tahanie = false, kreslenie = null;   // kreslenie: null | "ceruzka" | "guma"
 
-$("poslat").onclick = async () => {
-  try {
-    const domy = (await api("domy")) ?? [];
-    const kamarati = domy.filter(d => d.type === "dir" && d.name !== N.meno);
-    $("komu").replaceChildren(...kamarati.map(d => tlacidlo("> " + d.name, () => posli(d.name))));
-    if (!kamarati.length) $("info").textContent = "zatiaľ tu nikto iný nemá domček";
-  } catch (e) {
-    $("info").textContent = e.message;
-  }
-};
-
-async function posli(komu) {
-  const sprava = { od: N.meno, cas: Date.now(), ryba, fotka: fotkaText, zvuk: zvukBytes && naB64(pitch(zvukBytes, ryba.cm)) };
-  $("info").textContent = "hádžem…";
-  try {
-    await zapis(`domy/${komu}/${sprava.cas}-${N.meno}.json`, sprava, `ryba pre ${komu}`);
-    zahod();
-    $("info").textContent = `ryba letí pred domček: ${komu}`;
-  } catch (e) {
-    $("info").textContent = e.message;
-  }
-}
-
-// ---------- domček ----------
-
-// rovnaký blok ako scéna jazera: hladina v riadku 6, takže je na oboch obrazovkách v tej istej výške.
-// Vľavo kúsok jazera s tabuľkou "< jazero", vpravo na kraji domček na zemi, medzi nimi sušiak so zavesenými rybami.
-function domScena(naSusiaku = 0) {
-  const s = Array.from({ length: 11 }, () => " ".repeat(STLPCE));
-  const daj = (r, st, text) => s[r] = s[r].slice(0, st) + text + s[r].slice(st + text.length);
-  const VODA = ["~~~~~~~~", "~ ~~ ~~ ", "~~  ~ ~ ", " ~ ~~  ~", "~  ~ ~~ "];
-  for (let r = 6; r <= 10; r++) daj(r, 0, VODA[r - 6] + "#".repeat(STLPCE - 8));   // voda vľavo, zem do konca
-  daj(3, 0, "< jazero");                       // tabuľka
-  daj(4, 3, "|"); daj(5, 3, "|"); daj(6, 3, "|");   // tyč tabuľky v plytkej vode
-  daj(3, 9, "-".repeat(25));                   // šnúra sušiaka len nad zemou, stĺpec od kraja vody po strechu
-  for (let i = 0; i < Math.min(naSusiaku, 6); i++) daj(4, 10 + i * 4, "><>");   // ryby na sušiaku
-  daj(2, 35, "/\\");                           // domček na pravom kraji
-  daj(3, 34, "/  \\");
-  daj(4, 33, "/____\\");
-  daj(5, 33, "| [] |");
-  daj(6, 33, "|____|");
-  return s.join("\n") + "\n\n" + riadok("");
-}
-$("domScena").textContent = domScena();
-
-let videne = new Set(nacitaj("videne") ?? []);   // ryby na sušiaku (už otvorené)
-let mojeRyby = [];
-
-async function skontroluj() {
-  if (!N) return;
-  try {
-    mojeRyby = ((await api(`domy/${N.meno}`)) ?? []).filter(f => f.name.endsWith(".json"));
-    noveRyby = mojeRyby.filter(f => !videne.has(f.name)).length;
-    kresli();
-    if (!$("dom").hidden) kresliDom();
-  } catch (e) {
-    $("info").textContent = "bez spojenia";
-  }
-}
-setInterval(skontroluj, 60000);   // schránka: stačí raz za minútu, kým je appka otvorená
-
-function kresliDom() {
-  const popis = f => { const [cas, od] = f.name.replace(".json", "").split("-"); return `${od} · ${datum(cas)}`; };
-  const nadpis = text => Object.assign(document.createElement("pre"), { className: "grid40", textContent: riadok(stred(text)) });
-  const nove = mojeRyby.filter(f => !videne.has(f.name));
-  const susiak = mojeRyby.filter(f => videne.has(f.name));
-  $("domScena").textContent = domScena(susiak.length);
-  $("zoznam").replaceChildren(
-    nadpis(nove.length ? "pred domom" : "pred domom nič"),
-    ...nove.map(f => tlacidlo("><> " + popis(f), () => otvor(f))),
-    ...susiak.map(f => tlacidlo("><> " + popis(f), () => otvor(f))),
-  );
-}
-
-async function otvor(f) {
-  $("domInfo").textContent = "vyťahujem rybu…";
-  try {
-    const s = await precitaj(f.path);
-    $("otvorenaRyba").textContent = rybaText(s.ryba, s.od);
-    $("otvorenaFotka").textContent = s.fotka ?? "";   // obrázok jej vypadne z úst
-    $("prehrajDom").hidden = !s.zvuk;
-    $("prehrajDom").onclick = () => new Audio(URL.createObjectURL(new Blob([zB64(s.zvuk)], { type: "audio/wav" }))).play();
-    $("susiak").onclick = () => { videne.add(f.name); uloz("videne", [...videne]); $("otvorena").hidden = true; skontroluj(); };
-    $("voda").onclick = async () => {
-      try {
-        await api(f.path, "DELETE", { message: "ryba do vody", sha: f.sha });
-        videne.delete(f.name); uloz("videne", [...videne]);
-        $("otvorena").hidden = true; $("domInfo").textContent = "šplech";
-        skontroluj();
-      } catch (e) { $("domInfo").textContent = e.message; }
-    };
-    $("otvorena").hidden = false;
-    $("domInfo").textContent = "";
-  } catch (e) {
-    $("domInfo").textContent = e.message;
-  }
-}
-
-// ---------- nástenka: voľná plocha ----------
-
-// veľkosti: text ako tlačidlo / ako chat, fotka na 1/4, 1/6, 1/8 šírky displeja (stále 83 znakov, len menšie písmo)
-const TEXT_GRID = [40, 48];
-const FOTKA_DIEL = [4, 6, 8];
-const PLOCHA = "nastenka/plocha.json";
-let tahanie = false;
-
-const pismo = vec => vec.typ === "foto"
-  ? `calc(100vw / ${FOTKA_DIEL[vec.velkost] * 83 * 0.6})`
-  : `calc(100vw / ${TEXT_GRID[vec.velkost] * 0.6})`;
+const mierka = vec => vec.s ?? (vec.typ === "foto" ? [1, 0.67, 0.5] : [1.2, 1])[vec.velkost ?? 0];   // staré veci mali len stupne veľkosti
 
 async function nacitajPlochu() {
   const subor = await api(PLOCHA);
-  return { plocha: subor ? JSON.parse(textZB64(subor.content)) : { veci: [] }, sha: subor?.sha };
+  return { p: subor ? JSON.parse(textZB64(subor.content)) : { veci: [] }, sha: subor?.sha };
 }
 
-// zmena: najprv stiahne najnovšiu verziu, zmení ju a uloží; ak ju medzitým zmenil niekto iný (409), skúsi znova
+// zmena: stiahne najnovšiu verziu, zmení ju a uloží; ak ju medzitým zmenil niekto iný (409), skúsi znova
 async function zmenPlochu(zmena) {
   $("nastenkaInfo").textContent = "ukladám…";
   try {
     for (let pokus = 0; pokus < 3; pokus++) {
-      const { plocha, sha } = await nacitajPlochu();
-      zmena(plocha);
+      const { p, sha } = await nacitajPlochu();
+      zmena(p);
       try {
-        await api(PLOCHA, "PUT", { message: "nástenka", content: textNaB64(JSON.stringify(plocha)), sha });
-        kresliPlochu(plocha);
+        await api(PLOCHA, "PUT", { message: "nástenka", content: textNaB64(JSON.stringify(p)), sha });
+        kresliPlochu(p);
         $("nastenkaInfo").textContent = "";
         return;
-      } catch (e) {
-        if (!e.message.startsWith("GitHub 409")) throw e;
-      }
+      } catch (e) { if (!e.message.startsWith("GitHub 409")) throw e; }
     }
     throw new Error("nástenku práve mení niekto iný, skús znova");
   } catch (e) {
@@ -723,72 +836,79 @@ async function zmenPlochu(zmena) {
 }
 
 async function obnovPlochu() {
-  try { kresliPlochu((await nacitajPlochu()).plocha); } catch (e) { $("nastenkaInfo").textContent = e.message; }
+  try { kresliPlochu((await nacitajPlochu()).p); } catch (e) { $("nastenkaInfo").textContent = e.message; }
 }
-setInterval(() => !$("nastenka").hidden && !tahanie && obnovPlochu(), 15000);
+setInterval(() => teraz === "nastenka" && !tahanie && !kreslenie && obnovPlochu(), 15000);
 
-function kresliPlochu(plocha) {
+function kresliPlochu(p) {
+  plocha = p;
   const W = $("plocha").clientWidth;   // pozície sú v zlomkoch šírky, aby sedeli na každom telefóne
-  $("plocha").replaceChildren(...plocha.veci.map(vec => {
+  $("plocha").replaceChildren($("kresba"), ...p.veci.map(vec => {
     const el = document.createElement("pre");
     el.className = "vec";
     el.textContent = vec.typ === "foto" ? vec.fotka : zalom(vec.text, 24).join("\n");
-    el.style.fontSize = pismo(vec);
-    el.style.left = vec.x * W + "px";
-    el.style.top = vec.y * W + "px";
-    el.style.transform = `rotate(${vec.uhol}deg)`;
+    el.style.fontSize = `calc(100vw / ${ZAKLAD[vec.typ]} / 0.6)`;
     ovladajVec(el, vec, W);
     return el;
   }));
+  kresliCiary(p.kresba ?? []);
 }
 
-// jeden prst: posúvanie, ťuk: fotka na celú obrazovku, dva prsty: väčšie / menšie, potiahnutie úplne dole: vyhodiť
+// jeden prst posúva, dva prsty naraz zväčšujú a otáčajú (plynulo), ťuk = fotka na celú obrazovku, potiahnutie úplne dole = kôš
 function ovladajVec(el, vec, W) {
+  const v0 = { x: vec.x * W, y: vec.y * W, s: mierka(vec), u: vec.uhol ?? 0 };
+  const ukaz = () => { el.style.left = v0.x + "px"; el.style.top = v0.y + "px"; el.style.transform = `rotate(${v0.u}deg) scale(${v0.s})`; };
+  ukaz();
   const prsty = new Map();
-  let start, posunute, d0;
-  const vzdialenost = () => { const [a, b] = [...prsty.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  let zac, z, pohnute;
+  const gesto = () => {   // stred prstov, ich vzdialenosť a uhol
+    const [a, b] = [...prsty.values()];
+    return b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(b.x - a.x, b.y - a.y), a: Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI } : { x: a.x, y: a.y };
+  };
+  const odznova = () => { if (prsty.size) { zac = gesto(); z = { ...v0 }; } };   // pri zmene počtu prstov nový začiatok, aby obraz neskočil
   el.onpointerdown = e => {
     el.setPointerCapture(e.pointerId);
     prsty.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (prsty.size === 1) { start = { x: e.clientX, y: e.clientY, l: el.offsetLeft, t: el.offsetTop }; posunute = false; tahanie = true; }
-    if (prsty.size === 2) d0 = vzdialenost();
+    if (prsty.size === 1) { pohnute = false; tahanie = true; }
+    if (prsty.size > 2) return;
+    odznova();
   };
   el.onpointermove = e => {
     if (!prsty.has(e.pointerId)) return;
     prsty.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (prsty.size > 1) return;
-    const dx = e.clientX - start.x, dy = e.clientY - start.y;
-    if (Math.hypot(dx, dy) > 6) { posunute = true; $("kos").hidden = false; }
-    if (posunute) { el.style.left = start.l + dx + "px"; el.style.top = start.t + dy + "px"; }
+    const g = gesto();
+    if (prsty.size === 1 && !pohnute && Math.hypot(g.x - zac.x, g.y - zac.y) < 6) return;
+    pohnute = true;
+    v0.x = z.x + g.x - zac.x; v0.y = z.y + g.y - zac.y;
+    if (g.d) { v0.s = Math.min(4, Math.max(0.3, z.s * g.d / zac.d)); v0.u = z.u + g.a - zac.a; }
+    $("kos").hidden = prsty.size !== 1;
+    ukaz();
   };
   el.onpointerup = el.onpointercancel = e => {
     if (!prsty.has(e.pointerId)) return;
-    if (prsty.size === 2) {   // koniec štipnutia: zmena veľkosti o jeden stupeň
-      const r = vzdialenost() / d0, max = (vec.typ === "foto" ? FOTKA_DIEL : TEXT_GRID).length - 1;
-      prsty.clear(); tahanie = false;
-      const nova = r > 1.25 ? Math.max(0, vec.velkost - 1) : r < 0.8 ? Math.min(max, vec.velkost + 1) : vec.velkost;
-      if (nova !== vec.velkost) zmenPlochu(p => { const v = p.veci.find(v => v.id === vec.id); if (v) v.velkost = nova; });
-      return;
-    }
-    prsty.delete(e.pointerId); tahanie = false; $("kos").hidden = true;
-    if (!posunute) { if (vec.typ === "foto") ukazCeluFotku(vec.fotka); return; }
+    prsty.delete(e.pointerId);
+    if (prsty.size) return odznova();
+    tahanie = false; $("kos").hidden = true;
+    if (!pohnute) { if (vec.typ === "foto") ukazCeluFotku(vec.fotka); return; }
     if (e.clientY > innerHeight - 70) return vyhod(vec);
-    const x = el.offsetLeft / W, y = el.offsetTop / W;
-    zmenPlochu(p => { const v = p.veci.find(v => v.id === vec.id); if (v) { v.x = x; v.y = y; } });
+    const { x, y, s, u } = v0;
+    zmenPlochu(p => { const v = p.veci.find(v => v.id === vec.id); if (v) Object.assign(v, { x: x / W, y: y / W, s, uhol: u }); });
   };
 }
 
+// kôš: vec sa uloží do nastenka/kos, nad 30 vecí sa najstaršie zmažú; z koša sa nič nevracia
 async function vyhod(vec) {
   try {
-    if (vec.typ === "foto") await zapis(`nastenka/archiv/${vec.id}.json`, vec, "fotka do archívu");   // fotky sa archivujú ako v galérii, text nie
+    await zapis(`${KOS}/${vec.id}.json`, vec, "do koša");
     zmenPlochu(p => { p.veci = p.veci.filter(v => v.id !== vec.id); });
-  } catch (e) {
-    $("nastenkaInfo").textContent = e.message;
-  }
+    const kos = ((await api(KOS)) ?? []).sort((a, b) => a.name.localeCompare(b.name));   // id začína časom, takže meno = poradie
+    for (const f of kos.slice(0, Math.max(0, kos.length - KOS_MAX))) await api(f.path, "DELETE", { message: "kôš: najstaršie preč", sha: f.sha });
+  } catch (e) { $("nastenkaInfo").textContent = e.message; }
 }
 
 function ukazCeluFotku(fotka) {
   $("celaFotkaText").textContent = fotka;
+  $("celaFotkaText").style.fontSize = `calc(100vw / ${FOTKA_STLPCE} / 0.6)`;
   $("celaFotka").hidden = false;
 }
 $("celaFotka").onclick = () => $("celaFotka").hidden = true;
@@ -798,33 +918,81 @@ const novaVec = (typ, obsah) => ({ id: `${Date.now()}-${N.meno}`, od: N.meno, ty
 $("nastenkaFoto").onchange = async () => {
   const fotka = await asciiFotka($("nastenkaFoto").files[0]);
   $("nastenkaFoto").value = "";
-  zmenPlochu(p => p.veci.push(novaVec("foto", { fotka, velkost: 0, uhol: 0 })));
+  zmenPlochu(p => p.veci.push(novaVec("foto", { fotka, s: 1, uhol: 0 })));
 };
 
-$("nastenkaText").oninput = () => $("pripnut").hidden = !$("nastenkaText").value.trim();   // pripnúť až s textom
+$("nastenkaText").oninput = () => $("pripnut").hidden = !$("nastenkaText").value.trim();
 $("pripnut").onclick = () => {
   const text = $("nastenkaText").value.trim();
   if (!text) return;
   $("nastenkaText").value = ""; $("pripnut").hidden = true;
-  zmenPlochu(p => p.veci.push(novaVec("text", { text, velkost: 1, uhol: Math.round(Math.random() * 16 - 8) })));   // písmo mierne naklonené
+  zmenPlochu(p => p.veci.push(novaVec("text", { text, s: 1, uhol: Math.round(Math.random() * 16 - 8) })));
 };
 
-// ---------- chat (druhá strana nástenky) ----------
+// ---------- kreslenie: ceruzka = biela čiara, guma gumuje po kúskoch ----------
 
-const CHAT_STLPCE = 48;
+// čiara = [x0, y0, x1, y1, …] v zlomkoch šírky plochy
+const GUMA = 0.04;   // polomer gumy: 4 % šírky
+
+function zgumuj(ciary, cesta, r = GUMA) {   // body blízko cesty gumy zmiznú, čiara sa v tom mieste rozdelí
+  const blizko = (x, y) => { for (let i = 0; i < cesta.length; i += 2) if (Math.hypot(x - cesta[i], y - cesta[i + 1]) < r) return true; return false; };
+  const vysledok = [];
+  for (const c of ciary) {
+    let kus = [];
+    for (let i = 0; i < c.length; i += 2) {
+      if (blizko(c[i], c[i + 1])) { if (kus.length >= 4) vysledok.push(kus); kus = []; }
+      else kus.push(c[i], c[i + 1]);
+    }
+    if (kus.length >= 4) vysledok.push(kus);
+  }
+  return vysledok;
+}
+console.assert(JSON.stringify(zgumuj([[0, 0, 0.1, 0, 0.5, 0, 0.9, 0, 1, 0]], [0.5, 0])) === "[[0,0,0.1,0],[0.9,0,1,0]]", "guma má čiaru rozdeliť na dva kusy");
+
+function kresliCiary(ciary) {
+  const W = $("plocha").clientWidth;
+  $("kresba").innerHTML = ciary.map(c => `<polyline class="ciara" points="${c.map(v => (v * W).toFixed(1)).join(" ")}"/>`).join("");
+}
+
+function prepniKreslenie(co) {
+  kreslenie = kreslenie === co ? null : co;   // druhý ťuk na to isté tlačidlo kreslenie vypne
+  $("ceruzka").classList.toggle("on", kreslenie === "ceruzka");
+  $("guma").classList.toggle("on", kreslenie === "guma");
+  $("plocha").classList.toggle("kreslim", !!kreslenie);
+}
+$("ceruzka").onclick = () => prepniKreslenie("ceruzka");
+$("guma").onclick = () => prepniKreslenie("guma");
+
+let tah2 = null;   // práve kreslený ťah alebo cesta gumy
+const bod = e => { const b = $("plocha").getBoundingClientRect(), W = b.width; return [+((e.clientX - b.left) / W).toFixed(4), +((e.clientY - b.top) / W).toFixed(4)]; };
+$("plocha").onpointerdown = e => {
+  if (!kreslenie || e.target.closest(".vec")) return;
+  $("plocha").setPointerCapture(e.pointerId);
+  tah2 = bod(e);
+};
+$("plocha").onpointermove = e => {
+  if (!tah2) return;
+  tah2.push(...bod(e));
+  kresliCiary(kreslenie === "ceruzka" ? [...(plocha.kresba ?? []), tah2] : zgumuj(plocha.kresba ?? [], tah2));
+};
+$("plocha").onpointerup = $("plocha").onpointercancel = () => {
+  if (!tah2) return;
+  const t = tah2; tah2 = null;
+  if (kreslenie === "ceruzka") { if (t.length >= 4) zmenPlochu(p => (p.kresba ??= []).push(t)); }
+  else zmenPlochu(p => p.kresba = zgumuj(p.kresba ?? [], t));   // guma sa použije na najnovšiu verziu, aby nezmazala cudzie nové ťahy
+};
+
+// ---------- chat ----------
 
 async function kresliChat() {
   try {
     const spravy = await priecinok("chat", 50);
-    $("spravy").textContent = spravy.flatMap(s => zalom(`${s.od}: ${s.text}`, CHAT_STLPCE)).join("\n") || "zatiaľ ticho";
+    $("spravy").textContent = spravy.flatMap(s => zalom(`${s.od}: ${s.text}`, 48)).join("\n") || "zatiaľ ticho";
     $("chatInfo").textContent = "";
-    const hore = $("spravy").parentElement;
-    hore.scrollTop = hore.scrollHeight;   // najnovšia správa dole na očiach
-  } catch (e) {
-    $("chatInfo").textContent = e.message;
-  }
+    $("chatHore").scrollTop = $("chatHore").scrollHeight;
+  } catch (e) { $("chatInfo").textContent = e.message; }
 }
-setInterval(() => !$("chat").hidden && kresliChat(), 10000);   // chat kontroluje častejšie, len kým je otvorený
+setInterval(() => teraz === "chat" && kresliChat(), 10000);
 
 $("chatText").oninput = () => $("chatPoslat").hidden = !$("chatText").value.trim();
 $("chatPoslat").onclick = async () => {
@@ -837,24 +1005,27 @@ $("chatPoslat").onclick = async () => {
     kresliChat();
   } catch (e) {
     $("chatInfo").textContent = e.message;
-    $("chatText").value = text; $("chatPoslat").hidden = false;   // správa sa nestratí
+    $("chatText").value = text; $("chatPoslat").hidden = false;
   }
 };
 
-// ---------- navigácia ----------
+// ---------- vysielačka a faraón: zatiaľ len vzhľad, spojenie po teste ----------
 
-const doDomu = () => { ukazObrazovku("dom"); $("otvorena").hidden = true; kresliDom(); skontroluj(); };
-swipeVedla("jazero", "dom", 1, doDomu);                          // domček je vpravo: potiahnuť doľava
-swipeVedla("dom", "jazero", -1, () => ukazObrazovku("jazero"));  // jazero je vľavo: potiahnuť doprava
-$("skupinaBtn").onclick = () => { ukazObrazovku("chat"); kresliChat(); };
-swipeDrz($("chat"), -1, () => { ukazObrazovku("nastenka", "zdola"); obnovPlochu(); });   // celý chat hore: nástenka sa vynorí zdola
-swipeDrz($("nastenka"), 1, () => { ukazObrazovku("chat", "zhora"); kresliChat(); });    // nástenka dole: späť na chat
-document.querySelectorAll(".k-jazeru").forEach(b => b.onclick = () => ukazObrazovku("jazero"));
-$("zmenit").onclick = ukazNastavenie;
+let kanal = 1;
+const ukazKanal = () => $("kanalText").textContent = `|l| ch_${String(kanal).padStart(2, "0")}`;
+$("kanalHore").onclick = () => { kanal = kanal % 99 + 1; ukazKanal(); };
+$("kanalDole").onclick = () => { kanal = (kanal + 97) % 99 + 1; ukazKanal(); };
+const ptt = zap => { $("ptt").classList.toggle("plne", zap); $("vlny").hidden = !zap; };
+$("ptt").onpointerdown = () => ptt(true);
+$("ptt").onpointerup = $("ptt").onpointerleave = $("ptt").onpointercancel = () => ptt(false);
+document.querySelectorAll("[data-zatial]").forEach(b => b.onclick = () => document.querySelector(".faraonInfo").textContent = "karty sa doplnia po teste spojenia");
 
 // ---------- štart ----------
 
-if (N) { ukazObrazovku("jazero"); skontroluj(); } else ukazNastavenie();
+kresliScenu();
+napisStav("ťukni na jazero");
+ukazSkupinu();
+skontroluj();
 </script>
 </body>
 </html>
