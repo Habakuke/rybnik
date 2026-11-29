@@ -52,6 +52,10 @@
   #gulicka { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 20vw); z-index: 5; }
   #gulicka.navrchu { top: calc(env(safe-area-inset-top) + 40px + 35vw); bottom: auto; }   /* ťah dole: gulička hore, pod prstom */
   #celaFotka { position: fixed; inset: 0; background: #000; display: flex; align-items: center; z-index: 4; }
+  /* QR pozvánka: 1 pixel = 1 štvorček kódu, zväčšené bez rozmazania */
+  #qr { display: block; width: 70vw; margin: 8px auto; image-rendering: pixelated; }
+  #skener { position: fixed; inset: 0; background: #000; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 6; }
+  #kamera { width: 100%; }
 </style>
 </head>
 <body>
@@ -63,12 +67,30 @@
  meno: malé písmená bez diakritiky
  skupina: vlastník/repozitár
  token: GitHub token na repozitár
+
+ skupinu a token vyplní aj pozvánka
 </pre>
+  <button id="skenovat" data-w="24">naskenovať pozvánku</button>
+  <input id="kod" placeholder="alebo vlož kód z pozvánky" autocapitalize="off" autocorrect="off">
   <input id="meno" placeholder="meno" autocapitalize="off" autocorrect="off">
   <input id="repo" placeholder="vlastník/repozitár" autocapitalize="off" autocorrect="off">
   <input id="token" placeholder="token" type="password">
   <button id="ulozit" data-w="12">uložiť</button>
   <div id="navod" class="info"></div>
+  <div id="pozvat" hidden>
+    <pre class="grid40">
+
+ pozvať kamaráta
+ token, ktorý si mu vyrobil na GitHube
+</pre>
+    <input id="tokenKamarata" placeholder="token kamaráta" type="password">
+    <canvas id="qr" hidden></canvas>
+    <button id="poslatKod" data-w="20" hidden>poslať kód</button>
+  </div>
+</div>
+<div id="skener" hidden>
+  <video id="kamera" playsinline muted></video>
+  <button id="zrusitSken" data-w="12">zrušiť</button>
 </div>
 
 <div id="jazero" class="obrazovka" hidden>
@@ -125,6 +147,9 @@
 <pre id="kos" class="grid40" hidden>v v v  sem dole = vyhodiť  v v v</pre>
 <pre id="gulicka" class="grid40" hidden></pre>
 <div id="celaFotka" hidden><pre id="celaFotkaText" class="grid83"></pre></div>
+
+<script src="qrcode.js"></script>
+<script src="jsQR.js"></script>
 
 <div id="chat" class="obrazovka" hidden>
   <button class="vlavo k-jazeru" data-w="12">&lt; jazero</button>
@@ -459,8 +484,85 @@ async function priecinok(cesta, posledne) {
 
 function ukazNastavenie() {
   $("meno").value = N?.meno ?? ""; $("repo").value = N?.repo ?? ""; $("token").value = N?.token ?? "";
+  $("pozvat").hidden = !N;   // pozývať môže len ten, kto už je v skupine
   ukazObrazovku("nastavenie");
 }
+
+// ---------- pozvánka: QR kód alebo text ----------
+
+// kód pozvánky je jeden riadok: rybnik:vlastník/repozitár:token
+const KOD = /^rybnik:([\w.-]+\/[\w.-]+):(\S+)$/;
+const pozvanka = () => `rybnik:${N.repo}:${$("tokenKamarata").value.trim()}`;
+
+function pouziKod(text) {   // vyplní skupinu a token; vráti false, ak to nie je kód Rybníka
+  const m = String(text).trim().match(KOD);
+  if (!m) return false;
+  $("repo").value = m[1]; $("token").value = m[2];
+  $("navod").textContent = "pozvánka načítaná: napíš meno a ulož";
+  return true;
+}
+console.assert(KOD.test("rybnik:hugo/skupina:github_pat_abc") && !KOD.test("ahoj"), "kód pozvánky má tvar rybnik:vlastník/repo:token");
+
+$("kod").oninput = () => {
+  const text = $("kod").value.trim();
+  if (text && !pouziKod(text)) $("navod").textContent = "toto nie je kód z pozvánky";
+};
+
+// QR: biely okraj 4 štvorčeky, čierne štvorčeky kódu; canvas má 1 pixel na štvorček, CSS ho zväčší
+function kresliQR(text) {
+  const q = qrcode(0, "L");   // 0 = veľkosť podľa dĺžky textu, L = najmenšia oprava chýb, kód je najjednoduchší
+  q.addData(text); q.make();
+  const n = q.getModuleCount(), c = $("qr"), g = c.getContext("2d");
+  c.width = c.height = n + 8;
+  g.fillStyle = "#fff"; g.fillRect(0, 0, n + 8, n + 8);
+  g.fillStyle = "#000";
+  for (let r = 0; r < n; r++) for (let s = 0; s < n; s++) if (q.isDark(r, s)) g.fillRect(s + 4, r + 4, 1, 1);
+}
+
+$("tokenKamarata").oninput = () => {
+  const je = !!$("tokenKamarata").value.trim();
+  $("qr").hidden = $("poslatKod").hidden = !je;   // QR a poslať až s tokenom
+  if (je) kresliQR(pozvanka());
+};
+
+// poslať kód: ponuka Zdieľať v iPhone (Správy, Mail …); kde nie je, kód sa skopíruje
+$("poslatKod").onclick = async () => {
+  if (navigator.share) return navigator.share({ text: pozvanka() }).catch(() => {});   // zrušenie ponuky nie je chyba
+  await navigator.clipboard.writeText(pozvanka());
+  $("navod").textContent = "kód skopírovaný";
+};
+
+// skenovanie: zadná kamera, každý snímok sa zmenší a jsQR v ňom hľadá QR kód
+let skenStream = null;
+$("skenovat").onclick = async () => {
+  try {
+    skenStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+  } catch (e) {
+    return $("navod").textContent = "kamera nejde: " + e.message;
+  }
+  const v = $("kamera");
+  v.srcObject = skenStream;
+  await v.play();
+  $("skener").hidden = false;
+  const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
+  const krok = () => {
+    if (!skenStream) return;
+    if (v.videoWidth) {
+      c.width = 480; c.height = Math.round(480 * v.videoHeight / v.videoWidth);
+      g.drawImage(v, 0, 0, c.width, c.height);
+      const qr = jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+      if (qr && pouziKod(qr.data)) return zastavSken();
+    }
+    requestAnimationFrame(krok);   // ďalší snímok
+  };
+  krok();
+};
+function zastavSken() {
+  skenStream?.getTracks().forEach(t => t.stop());
+  skenStream = null;
+  $("skener").hidden = true;
+}
+$("zrusitSken").onclick = zastavSken;
 
 $("ulozit").onclick = async () => {
   const meno = $("meno").value.trim().toLowerCase();

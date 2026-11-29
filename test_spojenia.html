@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rybník test spojenia</title>
+<style>
+  body { margin: 0; background: #000; color: #fff; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 16px; padding: calc(env(safe-area-inset-top) + 12px) 12px 24px; }
+  button { font: inherit; color: #fff; background: #000; border: 1.5px solid #fff; border-radius: 8px; padding: 12px; margin: 4px 0; width: 100%; touch-action: none; -webkit-user-select: none; user-select: none; }
+  button.drzim { background: #fff; color: #000; }
+  input { font: inherit; color: #fff; background: #000; border: 1.5px solid #fff; padding: 8px; width: 100%; box-sizing: border-box; }
+  #qr { display: block; width: 90vw; max-width: 500px; margin: 8px auto; image-rendering: pixelated; }
+  #kamera { width: 100%; }
+  pre { white-space: pre-wrap; font-size: 12px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<p>test spojenia bez internetu</p>
+
+<div id="start">
+  <label><input type="checkbox" id="mik" checked style="width: auto"> s mikrofónom</label>
+  <button id="host">som hosť</button>
+  <button id="hrac">pripájam sa</button>
+</div>
+
+<div id="krok" hidden>
+  <p id="pokyn"></p>
+  <canvas id="qr" hidden></canvas>
+  <button id="skenuj" hidden></button>
+  <video id="kamera" playsinline muted hidden></video>
+</div>
+
+<div id="spojene" hidden>
+  <input id="text" placeholder="správa">
+  <button id="posli" hidden>poslať</button>
+  <button id="ptt" hidden>držať a hovoriť</button>
+</div>
+
+<pre id="log"></pre>
+<audio id="zvuk" autoplay playsinline></audio>
+
+<script src="qrcode.js"></script>
+<script src="jsQR.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const log = t => $("log").textContent = new Date().toLocaleTimeString("sk") + "  " + t + "\n" + $("log").textContent;   // najnovšie hore
+const pokyn = t => $("pokyn").textContent = t;
+let pc, dc, mikrofon = null, somHost;
+
+// ---------- QR: výroba a skenovanie (ako v pozvánke Rybníka) ----------
+
+function ukazKod(text, sdp) {
+  const q = qrcode(0, "L");
+  q.addData(sdp); q.make();
+  const n = q.getModuleCount(), c = $("qr"), g = c.getContext("2d");
+  c.width = c.height = n + 8;
+  g.fillStyle = "#fff"; g.fillRect(0, 0, n + 8, n + 8);
+  g.fillStyle = "#000";
+  for (let r = 0; r < n; r++) for (let s = 0; s < n; s++) if (q.isDark(r, s)) g.fillRect(s + 4, r + 4, 1, 1);
+  c.hidden = false;
+  pokyn(text);
+  log(`kód: ${sdp.length} znakov, ${n} štvorčekov`);
+}
+
+// zadná kamera, kým nenájde QR kód; vráti jeho text
+async function skenuj() {
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+  const v = $("kamera");
+  v.srcObject = stream; v.hidden = false;
+  await v.play();
+  const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
+  return new Promise(hotovo => {
+    const krok = () => {
+      if (v.videoWidth) {
+        c.width = 720; c.height = Math.round(720 * v.videoHeight / v.videoWidth);   // hustý kód potrebuje viac pixelov ako pozvánka
+        g.drawImage(v, 0, 0, c.width, c.height);
+        const qr = jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+        if (qr) { stream.getTracks().forEach(t => t.stop()); v.hidden = true; return hotovo(qr.data); }
+      }
+      requestAnimationFrame(krok);
+    };
+    krok();
+  });
+}
+
+// ---------- WebRTC ----------
+
+async function priprav() {
+  $("start").hidden = true; $("krok").hidden = false;
+  if ($("mik").checked) {
+    try {
+      mikrofon = (await navigator.mediaDevices.getUserMedia({ audio: true })).getAudioTracks()[0];
+      mikrofon.enabled = false;   // hovorí sa len pri držaní tlačidla
+    } catch (e) { log("mikrofón nejde: " + e.message); }
+  }
+  log(mikrofon ? "mikrofón povolený" : "bez mikrofónu");
+  pc = new RTCPeerConnection({ iceServers: [] });   // bez STUN servera na internete: len priame adresy v sieti
+  pc.onconnectionstatechange = () => { log("spojenie: " + pc.connectionState); if (pc.connectionState === "connected") ukazCestu(); };
+  pc.ontrack = e => { $("zvuk").srcObject = e.streams[0] ?? new MediaStream([e.track]); log("zvuk od druhého pripojený"); };
+  pc.ondatachannel = e => nastavKanal(e.channel);
+}
+
+// celé údaje o spojení naraz (nie po kúskoch), lebo idú cez jeden QR kód
+const pockajNaAdresy = () => new Promise(ok => {
+  if (pc.iceGatheringState === "complete") return ok();
+  pc.addEventListener("icegatheringstatechange", () => pc.iceGatheringState === "complete" && ok());
+  setTimeout(ok, 3000);
+});
+
+function nastavKanal(k) {
+  dc = k;
+  dc.onopen = () => {
+    log("kanál otvorený");
+    $("krok").hidden = true; $("spojene").hidden = false;
+    $("ptt").hidden = !mikrofon;
+    if (somHost && mikrofon) pridajZvuk();
+  };
+  dc.onmessage = e => sprava(JSON.parse(e.data));
+}
+
+// zvuk sa pridá až po otvorení kanála a druhé zoznámenie ide cez kanál, takže QR kód je menší
+async function pridajZvuk() {
+  pc.addTransceiver(mikrofon, { direction: "sendrecv" });
+  await pc.setLocalDescription(await pc.createOffer());
+  dc.send(JSON.stringify({ t: "offer", sdp: pc.localDescription.sdp }));
+}
+
+async function sprava(m) {
+  if (m.t === "text") log("druhý: " + m.text);
+  if (m.t === "hovori") log(m.ano ? "druhý hovorí…" : "druhý dohovoril");
+  if (m.t === "offer") {   // hosť pridal zvuk: hráč pridá svoj mikrofón do tej istej linky a odpovie
+    await pc.setRemoteDescription({ type: "offer", sdp: m.sdp });
+    const linka = pc.getTransceivers().find(t => t.receiver.track.kind === "audio");
+    if (linka && mikrofon) { await linka.sender.replaceTrack(mikrofon); linka.direction = "sendrecv"; }
+    await pc.setLocalDescription(await pc.createAnswer());
+    dc.send(JSON.stringify({ t: "answer", sdp: pc.localDescription.sdp }));
+  }
+  if (m.t === "answer") await pc.setRemoteDescription({ type: "answer", sdp: m.sdp });
+}
+
+// ktorou cestou spojenie ide: "host" = priamo cez sieť, adresy oboch telefónov
+async function ukazCestu() {
+  const s = await pc.getStats();
+  let par;
+  s.forEach(r => { if (r.type === "candidate-pair" && r.state === "succeeded" && (r.nominated || !par)) par = r; });
+  if (!par) return log("cesta: nezistená");
+  const a = s.get(par.localCandidateId), b = s.get(par.remoteCandidateId);
+  log(`cesta: ${a?.candidateType} ${a?.address ?? a?.ip ?? ""} <-> ${b?.candidateType} ${b?.address ?? b?.ip ?? ""}`);
+}
+
+// ---------- kroky ----------
+
+$("host").onclick = async () => {
+  somHost = true;
+  await priprav();
+  nastavKanal(pc.createDataChannel("rybnik"));
+  await pc.setLocalDescription(await pc.createOffer());
+  await pockajNaAdresy();
+  ukazKod("1. nech hráč naskenuje tento kód", pc.localDescription.sdp);
+  $("skenuj").textContent = "2. naskenovať kód hráča";
+  $("skenuj").hidden = false;
+  $("skenuj").onclick = async () => {
+    $("qr").hidden = $("skenuj").hidden = true;
+    pokyn("skenujem…");
+    await pc.setRemoteDescription({ type: "answer", sdp: await skenuj() });
+    pokyn("spájam…");
+  };
+};
+
+$("hrac").onclick = async () => {
+  somHost = false;
+  await priprav();
+  pokyn("1. naskenuj kód hosťa");
+  await pc.setRemoteDescription({ type: "offer", sdp: await skenuj() });
+  await pc.setLocalDescription(await pc.createAnswer());
+  await pockajNaAdresy();
+  ukazKod("2. nech hosť naskenuje tento kód", pc.localDescription.sdp);
+};
+
+$("text").oninput = () => $("posli").hidden = !$("text").value.trim();   // poslať až s textom
+$("posli").onclick = () => {
+  const text = $("text").value.trim();
+  dc.send(JSON.stringify({ t: "text", text }));
+  log("ja: " + text);
+  $("text").value = ""; $("posli").hidden = true;
+};
+
+// vysielačka: mikrofón je zapnutý len kým držíš tlačidlo
+const hovor = ano => {
+  mikrofon.enabled = ano;
+  $("ptt").classList.toggle("drzim", ano);
+  dc.send(JSON.stringify({ t: "hovori", ano }));
+  $("zvuk").play().catch(() => {});   // iPhone pustí zvuk až po dotyku
+};
+$("ptt").onpointerdown = () => hovor(true);
+$("ptt").onpointerup = $("ptt").onpointercancel = $("ptt").onpointerleave = () => mikrofon.enabled && hovor(false);
+</script>
+</body>
+</html>
